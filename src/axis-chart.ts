@@ -357,8 +357,7 @@ export abstract class AxisChart extends BaseChart {
    * Rounds the actual max up to a nice number that divides evenly by gridSteps.
    * @returns A nice maximum value for axis labels
    */
-  protected getNiceMax(): number {
-    const rawMax = this.getMaxValue();
+  protected getNiceMax(rawMax: number = this.getMaxValue()): number {
     if (rawMax <= 0) return 1;
 
     // Calculate the range we need to cover
@@ -383,11 +382,17 @@ export abstract class AxisChart extends BaseChart {
    * the zero line position for charts with mixed positive/negative data.
    *
    * @param axisConfig Optional axis configuration for explicit min/max values
+   * @param extent The raw data extent to cover. Defaults to the whole chart's,
+   *   which is right while a chart has one value axis; a caller with more than
+   *   one passes the extent of the series bound to the axis it is asking about.
    * @returns ValueRange with nice bounds and zero line position info
    */
-  protected getNiceRange(axisConfig?: AxisConfig): ValueRange {
-    const rawMax = this.getMaxValue();
-    const rawMin = this.getMinValue();
+  protected getNiceRange(
+    axisConfig?: AxisConfig,
+    extent: { min: number; max: number } = { min: this.getMinValue(), max: this.getMaxValue() }
+  ): ValueRange {
+    const rawMax = extent.max;
+    const rawMin = extent.min;
 
     this.log('info', 'valueAxis.rawRange', `Raw data range: [${rawMin}, ${rawMax}]`, { min: rawMin, max: rawMax });
 
@@ -457,7 +462,7 @@ export abstract class AxisChart extends BaseChart {
       if (typeof explicitMax === 'number') {
         niceMax = explicitMax;
       } else {
-        niceMax = this.getNiceMax();
+        niceMax = this.getNiceMax(rawMax);
       }
       this.log('info', 'valueAxis.range', `All positive: range [0, ${niceMax}], zero at bottom`, { min: 0, max: niceMax });
       return {
@@ -1091,8 +1096,18 @@ export abstract class AxisChart extends BaseChart {
     );
   }
 
-  /** Value axis coordinate for a value, in the given orientation. */
-  private referenceCoordinate(
+  /**
+   * Where a value falls along the value axis, in viewBox units.
+   *
+   * The one place this mapping is written. Lines, areas, bubbles, scatter
+   * markers, references and the keyboard focus ring each carried their own copy
+   * of the arithmetic, which is survivable with one value axis and not with
+   * two: a series bound to another axis has to be handed a different `range`,
+   * and a copy that reads the chart-wide one instead draws the mark in the
+   * wrong place with nothing to say so. Take the range as an argument; do not
+   * reach for one.
+   */
+  protected valueCoordinate(
     value: number,
     padding: { top: number; right: number; bottom: number; left: number },
     chartWidth: number,
@@ -1125,7 +1140,7 @@ export abstract class AxisChart extends BaseChart {
     if (bands.length === 0) return svg``;
 
     const at = (v: number) =>
-      this.referenceCoordinate(v, padding, chartWidth, chartHeight, range, orientation);
+      this.valueCoordinate(v, padding, chartWidth, chartHeight, range, orientation);
 
     return svg`
       ${bands.map(band => {
@@ -1185,7 +1200,7 @@ export abstract class AxisChart extends BaseChart {
 
     const inRange = (v: number) => v >= range.min && v <= range.max;
     const at = (v: number) =>
-      this.referenceCoordinate(v, padding, chartWidth, chartHeight, range, orientation);
+      this.valueCoordinate(v, padding, chartWidth, chartHeight, range, orientation);
 
     const drawn = withLine.filter(r => {
       if (inRange(r.value)) return true;

@@ -46,6 +46,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Value-to-pixel mapping on the value axis is written once.** Lines, areas, bubbles, scatter
+  markers, references and the scatter focus ring each carried their own copy of the same
+  arithmetic; they now share `AxisChart.valueCoordinate()`, and `getNiceRange()` takes the data
+  extent it should cover as an argument instead of always reading the whole chart's. No output
+  changes — the unit suite and the screenshot baselines are identical before and after. It is the
+  groundwork for a second value axis, where a series must be handed its own range
+
 - **BREAKING: the built-in palette `default` is now called `tableau`.** It is the Tableau 10 set,
   and the old name promised something the library does not do: the actual default — what a chart
   draws with when no `palette` is named — has always been the generated fallback in

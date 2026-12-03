@@ -2871,7 +2871,7 @@ export class Chart extends AxisChart {
     //   - mixed: zero is proportionally positioned (inverted)
     const zeroY = reverse
       ? padding.top + ((0 - min) / totalRange) * chartHeight
-      : this.height - padding.bottom - ((0 - min) / totalRange) * chartHeight;
+      : this.valueCoordinate(0, padding, chartWidth, chartHeight, range, 'vertical');
 
     const { slots } = this.computeBarLayout(bars, structure, finalUnitWidths, gutterScale, padding.left);
 
@@ -3176,7 +3176,7 @@ export class Chart extends AxisChart {
                 ? padding.left + stepX / 2 + pointIndex * stepX
                 : padding.left + pointIndex * stepX;
             }
-            y = this.height - padding.bottom - ((point.value - min) / totalRange) * chartHeight;
+            y = this.valueCoordinate(point.value, padding, chartWidth, chartHeight, range, 'vertical');
           }
 
           return { x, y, ...point };
@@ -3353,7 +3353,7 @@ export class Chart extends AxisChart {
   ): { topPoints: Array<{ x: number; y: number }>[]; bottomPoints: Array<{ x: number; y: number }>[] } {
     const { min, max } = range;
     const totalRange = max - min;
-    const zeroY = this.height - padding.bottom - ((0 - min) / totalRange) * chartHeight;
+    const zeroY = this.valueCoordinate(0, padding, chartWidth, chartHeight, range, 'vertical');
 
     const result: { topPoints: Array<{ x: number; y: number }>[]; bottomPoints: Array<{ x: number; y: number }>[] } = {
       topPoints: [],
@@ -3414,9 +3414,7 @@ export class Chart extends AxisChart {
   ): SVGTemplateResult {
     if (areas.length === 0) return svg``;
 
-    const { min, max } = range;
-    const totalRange = max - min;
-    const zeroY = this.height - padding.bottom - ((0 - min) / totalRange) * chartHeight;
+    const zeroY = this.valueCoordinate(0, padding, chartWidth, chartHeight, range, 'vertical');
 
     // Determine stacking mode
     const shouldStack = areas.length > 1 && !this.overlapping;
@@ -3439,8 +3437,6 @@ export class Chart extends AxisChart {
     labelPositions: Map<string, number>,
     zeroY: number
   ): SVGTemplateResult {
-    const { min, max } = range;
-    const totalRange = max - min;
 
     return svg`
       ${areas.map((area, areaIndex) => {
@@ -3460,7 +3456,7 @@ export class Chart extends AxisChart {
           const timeXPos = this.getTimeXForLabel(point.label, padding.left, chartWidth);
           if (timeXPos !== null) x = timeXPos;
 
-          const y = this.height - padding.bottom - ((point.value - min) / totalRange) * chartHeight;
+          const y = this.valueCoordinate(point.value, padding, chartWidth, chartHeight, range, 'vertical');
 
           return { x, y, point, missing: point.missing };
         });
@@ -3667,8 +3663,6 @@ export class Chart extends AxisChart {
     total: number,
     deferredLabels: DeferredLabel[]
   ): SVGTemplateResult {
-    const { min, max } = range;
-    const totalRange = max - min;
     const maxSizeValue = Math.max(...bubbles.map(b => b.sizeValue), 1);
     const stepX = chartWidth / bubbles.length;
 
@@ -3676,7 +3670,7 @@ export class Chart extends AxisChart {
       ${bubbles.map((bubble, index) => {
         const x = this.getTimeXForLabel(bubble.label, padding.left, chartWidth)
           ?? padding.left + stepX / 2 + index * stepX;
-        const y = this.height - padding.bottom - ((bubble.value - min) / totalRange) * chartHeight;
+        const y = this.valueCoordinate(bubble.value, padding, chartWidth, chartHeight, range, 'vertical');
         const radius = this.calculateBubbleRadius(bubble.sizeValue, maxSizeValue);
 
         const bubbleHasPopup = bubble.href || bubble.popup || this.shouldShowAutoPopup(bubble.autoPopup);
@@ -3756,8 +3750,6 @@ export class Chart extends AxisChart {
     chartHeight: number,
     range: ValueRange
   ): SVGTemplateResult {
-    const { min, max } = range;
-    const totalRange = max - min || 1;
 
     return svg`
       ${series.map((s, seriesIndex) => svg`
@@ -3765,7 +3757,7 @@ export class Chart extends AxisChart {
           ${s.points.map((point, pointIndex) => {
             const x = this.getNumericX(point.x, padding, chartWidth);
             if (x === null) return '';
-            const y = this.height - padding.bottom - ((point.value - min) / totalRange) * chartHeight;
+            const y = this.valueCoordinate(point.value, padding, chartWidth, chartHeight, range, 'vertical');
 
             const hasPopup = point.href || this.shouldShowAutoPopup(point.autoPopup, s.autoPopup);
             // Reuses the marker vocabulary `point-shape` already defines, so a
@@ -4967,8 +4959,7 @@ export class Chart extends AxisChart {
     if (x === null) return null;
 
     const range = this.getNiceRange(this.getAxisConfig('left'));
-    const totalRange = range.max - range.min || 1;
-    const y = this.height - padding.bottom - ((point.value - range.min) / totalRange) * chartHeight;
+    const y = this.valueCoordinate(point.value, padding, chartWidth, chartHeight, range, 'vertical');
 
     return { x: x - series.size, y: y - series.size, width: series.size * 2, height: series.size * 2 };
   }
