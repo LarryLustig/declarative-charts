@@ -4,14 +4,9 @@
 [![npm](https://img.shields.io/npm/v/declarative-charts)](https://www.npmjs.com/package/declarative-charts)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Write (and read!) charts in plain HTML.**
+## What
 
-Most chart libraries want an empty `<div>` and a call into an opaque JavaScript
-library. The data comes either from an extra endpoint or hard-coded into a
-config object, so a simple chart ends up spread across HTML, JavaScript, and
-often a server route as well.
-
-This library lets you write charts declaratively in HTML:
+declarative-charts lets you write (and read!) charts directly using plain HTML:
 
 ```html
 <dc-chart width="600" height="400">
@@ -26,7 +21,7 @@ This library lets you write charts declaratively in HTML:
      alt="Bar chart titled Revenue by Region with three bars: North 4,200, South 3,800, East 5,100.">
 
 That image is the output of the markup above, rendered by the library and
-exported with its own `downloadSvg()`.
+exported with its own built-in `downloadSvg()` functionality.
 
 Which means your existing template loop already knows how to write it:
 
@@ -60,8 +55,32 @@ Which means your existing template loop already knows how to write it:
 </dc-chart>
 ```
 
-No endpoint to build, no serialisation to keep in step with your models, and the
-chart is in your page's source where you can read (and understand) it.
+No endpoint to build, no serialisation to keep in step with your models, no JavaScript or JSON templating,
+and the chart is in your page's source, at the precise location it renders, where you can read (and understand) it.
+
+## Why
+
+* Your chart markup should appear in your document where you expect it to be rendered, not in a separate JavaScript snippet elsewhere in the document, or a completely separate file elsewhere.
+
+* Your chart should be a ```<chart>```, not a ```<div>``` (it can be *in* a ```<div>``` if necessary.)
+
+* Your chart should *contain* your data and other elements like titles or legends.
+
+* Attributes of your chart's elements should be expressed as *attributes*, not configuration options elsewhere in the code.
+
+## When
+
+You should consider declarative-charts when:
+
+* You are writing a fixed chart that is not updated from a database.
+
+* You are writing an application that is generated using templating on a server.
+
+* You would like easily-codable interactive charts that respond to real-time updates.
+
+You might want to consider a traditional charting library when:
+
+* The data in your chart comes from a third-party JSON call, and the data arrives already formatted to be passed directly into an existing charting library.
 
 ### It updates the way the rest of your page does
 

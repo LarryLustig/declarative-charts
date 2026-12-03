@@ -77,6 +77,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The README opens with What, Why and When.** What the library is, the four reasons a chart
+  belongs in the document as markup, and when a traditional charting library is the better choice
+
 - **An open review is recorded in `docs/review-2026-12.md`**, and ROADMAP → Known gaps points at
   it. `docs/review.md` is closed history; this one is a to-do list of what a December 2026 read of
   the code found and nothing has yet fixed, plus three defects met while building the second value
