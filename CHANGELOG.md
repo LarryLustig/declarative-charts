@@ -80,6 +80,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The two README images were regenerated.** Whitespace only: the chart template gained a line
+  for the second value axis, which an exported SVG carries as three blank lines even when no second
+  axis is drawn. The publish gate's stale-image check caught it
+
 - **The README opens with What, Why and When.** What the library is, the four reasons a chart
   belongs in the document as markup, and when a traditional charting library is the better choice
 
