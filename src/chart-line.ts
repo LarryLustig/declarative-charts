@@ -25,6 +25,7 @@ export type CurveFit = 'linear' | 'smooth' | 'monotone' | 'step';
  * @attr {string} curve-fit - Curve fitting method: "linear" (straight segments), "smooth" (Catmull-Rom spline), "monotone" (monotonic interpolation), "step" (step-after). Overrides chart-level setting.
  * @attr {string} legend-href - Makes this line's legend entry a link to the given URL
  * @attr {string} legend-target - Link target for `legend-href` (e.g. "_blank")
+ * @attr {string} axis - Value axis to measure against: omit for the ordinary one, or name the opposite side ("right"; "top" on a horizontal chart) for a second axis
  *
  * @slot - Child elements: dc-point elements
  *
@@ -86,6 +87,21 @@ export class ChartLine extends BaseChartElement {
 
   @property({ type: String, attribute: 'curve-fit' })
   curveFit?: CurveFit;
+
+  /**
+   * Which value axis this line is measured against.
+   *
+   * Leave it off and the line uses the chart's ordinary value axis. Name the
+   * opposite side - `right` on a vertical chart, `top` on a horizontal one -
+   * and it is scaled against a second axis drawn there, with its own range.
+   * That is what lets a count and a rate share one chart.
+   *
+   * The name is a position because `<dc-axis position="right">` is already how
+   * that axis is configured: the series points at the same thing by the same
+   * word.
+   */
+  @property({ type: String })
+  axis?: string;
 
   /**
    * Makes this line's legend entry a link to the given URL.

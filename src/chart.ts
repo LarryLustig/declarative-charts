@@ -1,6 +1,6 @@
 import { customElement, property } from 'lit/decorators.js';
 import { svg, nothing, SVGTemplateResult } from 'lit';
-import { AxisChart, type ValueRange } from './axis-chart.js';
+import { AxisChart, type ValueRange, type ValueAxisKey } from './axis-chart.js';
 import { type ShowCondition, type FocusableElement, type AnimatableChartType } from './base-chart.js';
 import { ErrorCode } from './errors.js';
 import { analyzeLines, analyzeBars, analyzeBubbles, analyzeScatter, type LineData as InsightLineData, type BarData as InsightBarData, type BubbleData as InsightBubbleData } from './accessibility/index.js';
@@ -136,6 +136,8 @@ interface ScatterData {
   /** URL for this entry in the legend, from `legend-href`. */
   legendHref?: string;
   legendTarget?: string;
+  /** Which value axis the series is measured against. */
+  axis: ValueAxisKey;
   points: ScatterPoint[];
 }
 
@@ -176,6 +178,8 @@ interface PointData {
 type MissingPolicy = 'gap' | 'skip' | 'zero';
 
 interface LineData {
+  /** Which value axis the line is measured against. */
+  axis: ValueAxisKey;
   missing: MissingPolicy;
   stroke: string;
   elementStroke?: string;
@@ -206,6 +210,14 @@ interface LineData {
 // ============================================================================
 
 interface AreaData {
+  /** Which value axis the area is measured against. */
+  axis: ValueAxisKey;
+  /**
+   * Position among the chart's areas, which is what `data-shape-index` stamps.
+   * Carried on the data because areas are drawn one axis at a time, so a
+   * renderer's own loop index is no longer the area's index in the chart.
+   */
+  index: number;
   missing: MissingPolicy;
   fill: string;
   fillOpacity: number;
@@ -511,8 +523,9 @@ export class Chart extends AxisChart {
         autoPopup: el.autoPopup,
         element: el,
         passthroughAttrs: el.getPassthroughAttributes(
-          new Set(['label', 'fill', 'fill-opacity', 'shape', 'size'])
+          new Set(['label', 'fill', 'fill-opacity', 'shape', 'size', 'axis'])
         ),
+        axis: this.resolveValueAxis(el.axis, '<dc-scatter>'),
         paint: this.getPalettePaint(el),
         legendHref: el.legendHref || undefined,
         legendTarget: el.legendTarget || undefined,
@@ -619,100 +632,77 @@ export class Chart extends AxisChart {
     return padding.left + ((x - range.min) / (range.max - range.min)) * chartWidth;
   }
 
-  private getScatterMaxValue(): number {
-    const values = this.getScatterSeries().flatMap(s => s.points.map(p => p.value));
-    return values.length > 0 ? Math.max(...values) : -Infinity;
-  }
-
-  private getScatterMinValue(): number {
-    const values = this.getScatterSeries().flatMap(s => s.points.map(p => p.value));
-    return values.length > 0 ? Math.min(...values) : Infinity;
-  }
-
   // ============================================================================
   // AxisChart Abstract Method Implementations
   // ============================================================================
 
+  /**
+   * Raw extent of everything measured against one value axis.
+   *
+   * Bars and bubbles are always on the ordinary axis; lines, areas, scatter
+   * series and references go where their `axis` attribute says. Each kind keeps
+   * the rule it always had - bars, lines, bubbles and areas pull the extent to
+   * include zero, a scatter does not - applied to the series on this axis only.
+   */
+  protected override getValueExtent(axis: ValueAxisKey): { min: number; max: number } {
+    return this.cachePerRender(`valueExtent:${axis}`, () => {
+      const primary = axis === 'primary';
+      const finite = (values: number[]) => values.filter(Number.isFinite);
+
+      const bars = primary ? this.getFlattenedBars().map(b => b.value) : [];
+      const bubbles = primary ? this.getBubbles().map(b => b.value) : [];
+      const lines = this.getLines().filter(l => l.axis === axis);
+      const areas = this.getAreas().filter(a => a.axis === axis);
+      const lineValues = finite(lines.flatMap(l => l.points.map(p => p.value)));
+      const areaValues = finite(areas.flatMap(a => a.points.map(p => p.value)));
+      const scatterValues = this.getScatterSeries()
+        .filter(sr => sr.axis === axis)
+        .flatMap(sr => sr.points.map(p => p.value));
+      const references = this.getReferenceValues(axis);
+
+      // Stacked areas reach the sum of their layers, not the tallest layer.
+      const stacked = this.getAreaStackedMaximums(axis);
+
+      const zeroBased = [...bars, ...bubbles, ...lineValues, ...areaValues];
+      const anchored = bars.length + bubbles.length + lines.length + areas.length > 0;
+
+      return {
+        min: Math.min(...zeroBased, ...scatterValues, ...references, ...(anchored ? [0] : [])),
+        max: Math.max(...zeroBased, ...stacked, ...scatterValues, ...references, ...(anchored ? [0] : []))
+      };
+    });
+  }
+
   protected getMaxValue(): number {
-    const barMax = this.getBarMaxValue();
-    const lineMax = this.getLineMaxValue();
-    const bubbleMax = this.getBubbleMaxValue();
-    const areaMax = this.getAreaMaxValue();
-    const scatterMax = this.getScatterMaxValue();
-    const referenceValues = this.getReferenceValues();
-    const referenceMax = referenceValues.length > 0 ? Math.max(...referenceValues) : -Infinity;
-    return Math.max(barMax, lineMax, bubbleMax, areaMax, scatterMax, referenceMax);
+    return this.getValueExtent('primary').max;
   }
 
   protected getMinValue(): number {
-    const barMin = this.getBarMinValue();
-    const lineMin = this.getLineMinValue();
-    const bubbleMin = this.getBubbleMinValue();
-    const areaMin = this.getAreaMinValue();
-    const scatterMin = this.getScatterMinValue();
-    const referenceValues = this.getReferenceValues();
-    const referenceMin = referenceValues.length > 0 ? Math.min(...referenceValues) : Infinity;
-    // Return the minimum, but don't go below 0 if all values are positive
-    return Math.min(barMin, lineMin, bubbleMin, areaMin, scatterMin, referenceMin);
+    return this.getValueExtent('primary').min;
   }
 
-  private getBarMaxValue(): number {
-    const bars = this.getFlattenedBars();
-    if (bars.length === 0) return 0;
-    return Math.max(...bars.map(b => b.value));
+  protected override hasSecondaryAxis(): boolean {
+    return this.cachePerRender('hasSecondaryAxis', () =>
+      super.hasSecondaryAxis()
+      || this.getLines().some(l => l.axis === 'secondary')
+      || this.getAreas().some(a => a.axis === 'secondary')
+      || this.getScatterSeries().some(sr => sr.axis === 'secondary')
+    );
   }
 
-  private getBarMinValue(): number {
-    const bars = this.getFlattenedBars();
-    if (bars.length === 0) return 0;
-    // Return min of all bar values, but cap at 0 (we don't extend into positive if all positive)
-    return Math.min(...bars.map(b => b.value), 0);
-  }
-
-  private getLineMaxValue(): number {
-    const lines = this.getLines();
-    const allValues = lines.flatMap(line => line.points.map(p => p.value)).filter(Number.isFinite);
-    if (allValues.length === 0) return 0;
-    return Math.max(...allValues);
-  }
-
-  private getLineMinValue(): number {
-    const lines = this.getLines();
-    const allValues = lines.flatMap(line => line.points.map(p => p.value)).filter(Number.isFinite);
-    if (allValues.length === 0) return 0;
-    return Math.min(...allValues, 0);
-  }
-
-  private getBubbleMaxValue(): number {
-    const bubbles = this.getBubbles();
-    if (bubbles.length === 0) return 0;
-    return Math.max(...bubbles.map(b => b.value));
-  }
-
-  private getBubbleMinValue(): number {
-    const bubbles = this.getBubbles();
-    if (bubbles.length === 0) return 0;
-    return Math.min(...bubbles.map(b => b.value), 0);
-  }
-
-  private getAreaMaxValue(): number {
-    const areas = this.getAreas();
-    if (areas.length === 0) return 0;
-
-    // For stacked areas, we need to include the cumulative maximum
-    const stackedMaximums = this.getAreaStackedMaximums();
-    const areaValues = areas.flatMap(a => a.points.map(p => p.value)).filter(Number.isFinite);
-    const individualMax = areaValues.length > 0 ? Math.max(...areaValues) : 0;
-    const stackedMax = stackedMaximums.length > 0 ? Math.max(...stackedMaximums) : 0;
-
-    return Math.max(individualMax, stackedMax);
-  }
-
-  private getAreaMinValue(): number {
-    const areas = this.getAreas();
-    if (areas.length === 0) return 0;
-    const allValues = areas.flatMap(area => area.points.map(p => p.value)).filter(Number.isFinite);
-    return Math.min(...allValues, 0);
+  /**
+   * The format a series inherits from the axis it is measured against.
+   *
+   * Only the second axis hands one down. The chart's own `value-format`
+   * already describes the ordinary axis's units and reaches every label
+   * through the formatter; a series on the other axis is in *that* axis's
+   * units, and formatting a rate with the counts' format is how a pareto line
+   * comes to be labelled "0.54" beside an axis that says "54%".
+   */
+  private seriesAxisFormat(axis: ValueAxisKey): string | undefined {
+    return axis === 'secondary'
+      ? this.getAxisConfig(this.getSecondaryAxisPosition()).valueFormat
+      : undefined;
   }
 
   protected getAllValues(): number[] {
@@ -818,8 +808,11 @@ export class Chart extends AxisChart {
         default: 'ignored - it was renamed to bar-width'
       });
     }
+    // Likewise `axis`: a bar cannot move to the second axis, and an ignored
+    // attribute that also landed on the <rect> would be two failures in one.
+    this.rejectAxisBinding(bar, '<dc-bar>');
     const knownAttrs = new Set([
-      'value', 'href', 'target', 'show-value', 'show-percent', 'bar-width', 'width'
+      'value', 'href', 'target', 'show-value', 'show-percent', 'bar-width', 'width', 'axis'
     ]);
     const passthroughAttrs = bar.getPassthroughAttributes(knownAttrs);
 
@@ -1191,12 +1184,15 @@ export class Chart extends AxisChart {
       const linePointShape = line.hasAttribute('point-shape') ? line.pointShape : this.pointShape;
       const lineCurveFit = line.hasAttribute('curve-fit') ? line.curveFit! : this.curveFit;
       const linePolicy: MissingPolicy = line.missing ?? 'gap';
+      const lineAxis = this.resolveValueAxis(line.axis, '<dc-line>');
+      // Format inheritance: point → line → the axis the line is on → chart.
+      const lineValueFormat = line.valueFormat ?? this.seriesAxisFormat(lineAxis);
 
       const linePopupEl = Array.from(line.children).find(
         child => child.tagName.toLowerCase() === 'dc-popup'
       ) as ChartPopup | null;
 
-      const knownAttrs = new Set(['label', 'color', 'stroke', 'fill', 'href', 'target', 'show-value', 'show-percent', 'point-shape', 'curve-fit']);
+      const knownAttrs = new Set(['label', 'color', 'stroke', 'fill', 'href', 'target', 'show-value', 'show-percent', 'point-shape', 'curve-fit', 'axis']);
       const passthroughAttrs = line.getPassthroughAttributes(knownAttrs);
 
       // Label positioning inheritance: point → line → chart → default
@@ -1210,6 +1206,7 @@ export class Chart extends AxisChart {
         stroke: lineStroke,
         elementStroke: elementStroke || undefined,
         label: line.label,
+        axis: lineAxis,
         missing: linePolicy,
         curveFit: lineCurveFit,
         paint: this.getPalettePaint(line),
@@ -1249,7 +1246,7 @@ export class Chart extends AxisChart {
             showValue,
             showPercent,
             shape,
-            valueFormat: point.valueFormat,
+            valueFormat: point.valueFormat ?? lineValueFormat,
             // Label positioning: point → line → chart → default
             labelPosition: point.labelPosition ?? lineLabelPosition,
             labelOffsetX: point.labelOffsetX ?? lineLabelOffsetX,
@@ -1300,12 +1297,15 @@ export class Chart extends AxisChart {
       const areaShowPercent = area.hasAttribute('show-percent') ? area.showPercent! : this.showPercent;
       const areaCurveFit = area.hasAttribute('curve-fit') ? area.curveFit! : this.curveFit;
       const areaPolicy: MissingPolicy = area.missing ?? 'gap';
+      const areaAxis = this.resolveValueAxis(area.axis, '<dc-area>');
+      // Format inheritance: point → area → the axis the area is on → chart.
+      const areaValueFormat = area.valueFormat ?? this.seriesAxisFormat(areaAxis);
 
       const areaPopupEl = Array.from(area.children).find(
         child => child.tagName.toLowerCase() === 'dc-popup'
       ) as ChartPopup | null;
 
-      const knownAttrs = new Set(['label', 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'href', 'target', 'show-value', 'show-percent', 'curve-fit', 'pattern', 'pattern-stroke', 'pattern-fill', 'pattern-scale']);
+      const knownAttrs = new Set(['label', 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'href', 'target', 'show-value', 'show-percent', 'curve-fit', 'pattern', 'pattern-stroke', 'pattern-fill', 'pattern-scale', 'axis']);
       const passthroughAttrs = area.getPassthroughAttributes(knownAttrs);
 
       // Label positioning inheritance: point → area → chart → default
@@ -1322,6 +1322,8 @@ export class Chart extends AxisChart {
         strokeWidth: area.strokeWidth ?? 2,
         label: area.label || `Area ${areaIndex + 1}`,
         curveFit: areaCurveFit,
+        axis: areaAxis,
+        index: areaIndex,
         missing: areaPolicy,
         href: area.href || undefined,
         legendHref: area.legendHref || undefined,
@@ -1368,7 +1370,7 @@ export class Chart extends AxisChart {
             showValue,
             showPercent,
             shape: point.shape || 'circle',
-            valueFormat: point.valueFormat,
+            valueFormat: point.valueFormat ?? areaValueFormat,
             labelPosition: pointLabelPosition,
             labelOffsetX: pointLabelOffsetX,
             labelOffsetY: pointLabelOffsetY,
@@ -1407,29 +1409,32 @@ export class Chart extends AxisChart {
   }
 
   /**
-   * Get maximum stacked value for areas (for axis scaling).
-   * Returns the cumulative sum at each x-position.
+   * Cumulative height of stacked areas at each position, for axis scaling.
+   *
+   * Areas stack only with others on the same value axis: layers measured in
+   * different units have no sum. A lone area on its axis is not stacked at all.
+   *
+   * @param axis Restrict to one axis; omit for every stack in the chart
    */
-  private getAreaStackedMaximums(): number[] {
-    const areas = this.getAreas();
-    if (areas.length <= 1 || this.overlapping) {
-      // No stacking - return empty (individual values are sufficient)
-      return [];
-    }
+  private getAreaStackedMaximums(axis?: ValueAxisKey): number[] {
+    if (this.overlapping) return [];
 
-    // Calculate cumulative values per x-position
-    const cumulativeByIndex = new Map<number, number>();
+    const axes: ValueAxisKey[] = axis ? [axis] : ['primary', 'secondary'];
+    return axes.flatMap(key => {
+      const areas = this.getAreas().filter(a => a.axis === key);
+      if (areas.length <= 1) return [];
 
-    areas.forEach(area => {
-      area.points.forEach((point, pointIndex) => {
-        const current = cumulativeByIndex.get(pointIndex) || 0;
-        // A missing point contributes nothing to the stack rather than NaN,
-        // which would otherwise wipe out the axis range.
-        cumulativeByIndex.set(pointIndex, current + (Number.isFinite(point.value) ? point.value : 0));
+      const cumulativeByIndex = new Map<number, number>();
+      areas.forEach(area => {
+        area.points.forEach((point, pointIndex) => {
+          const current = cumulativeByIndex.get(pointIndex) || 0;
+          // A missing point contributes nothing to the stack rather than NaN,
+          // which would otherwise wipe out the axis range.
+          cumulativeByIndex.set(pointIndex, current + (Number.isFinite(point.value) ? point.value : 0));
+        });
       });
+      return Array.from(cumulativeByIndex.values());
     });
-
-    return Array.from(cumulativeByIndex.values());
   }
 
   // ============================================================================
@@ -1445,7 +1450,8 @@ export class Chart extends AxisChart {
       const showValue = bubble.hasAttribute('show-value') ? bubble.showValue : this.showValue;
       const showPercent = bubble.hasAttribute('show-percent') ? bubble.showPercent! : this.showPercent;
       const effectiveFill = bubble.getEffectiveFill();
-      const knownAttrs = new Set(['value', 'size-value', 'label', 'fill', 'stroke', 'href', 'target', 'show-value', 'show-percent']);
+      this.rejectAxisBinding(bubble, '<dc-bubble>');
+      const knownAttrs = new Set(['value', 'size-value', 'label', 'fill', 'stroke', 'href', 'target', 'show-value', 'show-percent', 'axis']);
       const passthroughAttrs = bubble.getPassthroughAttributes(knownAttrs);
 
       return {
@@ -1562,22 +1568,22 @@ export class Chart extends AxisChart {
         this.measureText(minValueStr, this.fontSize(14))
       ) + 15;
 
-      return {
+      return this.withSecondaryAxisPadding({
         top: (topAxisTitle?.height || 0) + bubbleTopPadding,
         right: valueWidth + (rightAxisTitle?.width || 0) + bubbleRightPadding,
         bottom: numericLabelHeight + (bottomAxisTitle?.height || 0),
         left: Math.max(baseLabelWidth * labelLines, longestGroupLabelWidth) + (leftAxisTitle?.width || 0)
-      };
+      });
     }
 
     // Default: vertical orientation
     const rotatedSides = this.getRotatedLabelSidePadding();
-    return {
+    return this.withSecondaryAxisPadding({
       top: valueLabelHeight + (topAxisTitle?.height || 0) + bubbleTopPadding,
       right: Math.max((rightAxisTitle?.width || 0) + bubbleRightPadding, rotatedSides.right),
       bottom: barLabelHeight + groupLabelHeight + (bottomAxisTitle?.height || 0),
       left: Math.max(maxValueWidth + (leftAxisTitle?.width || 0), rotatedSides.left)
-    };
+    });
   }
 
   // ============================================================================
@@ -2146,7 +2152,7 @@ export class Chart extends AxisChart {
     const padding = this.getChartPadding();
     const chartWidth = this.width - padding.left - padding.right;
     const chartHeight = this.height - padding.top - padding.bottom;
-    const range = this.getNiceRange(valueAxisConfig);
+    const range = this.getValueRange('primary');
     const allValues = this.getAllValues();
     const total = allValues.reduce((sum, v) => sum + Math.abs(v), 0);  // Use absolute values for total
 
@@ -2210,16 +2216,16 @@ export class Chart extends AxisChart {
       ${bars.length > 0 ? this.renderBars(bars, structure, padding, chartWidth, chartHeight, range, total, deferredLabels) : ''}
 
       <!-- Areas (rendered after bars but before lines) -->
-      ${areas.length > 0 ? this.renderAreas(areas, padding, chartWidth, chartHeight, range, total, deferredLabels, labelPositions) : ''}
+      ${areas.length > 0 ? this.renderAreas(areas, padding, chartWidth, chartHeight, total, deferredLabels, labelPositions) : ''}
 
       <!-- Scatter markers (individual readings, beneath any fitted line) -->
-      ${scatter.length > 0 ? this.renderScatter(scatter, padding, chartWidth, chartHeight, range) : ''}
+      ${scatter.length > 0 ? this.renderScatter(scatter, padding, chartWidth, chartHeight) : ''}
 
       <!-- Bubbles (rendered after areas but before lines) -->
       ${bubbles.length > 0 ? this.renderBubbles(bubbles, padding, chartWidth, chartHeight, range, total, deferredLabels) : ''}
 
       <!-- Lines (rendered on top of shapes) -->
-      ${lines.length > 0 ? this.renderLines(lines, padding, chartWidth, chartHeight, range, total, deferredLabels) : ''}
+      ${lines.length > 0 ? this.renderLines(lines, padding, chartWidth, chartHeight, total, deferredLabels) : ''}
 
       <!-- Value labels (rendered last, on top of everything) -->
       ${this.renderDeferredLabels(deferredLabels, padding, chartWidth, chartHeight)}
@@ -2234,6 +2240,9 @@ export class Chart extends AxisChart {
         isReverse,
         valueAxisConfig
       )}
+
+      <!-- Second value axis, when a series asked for one -->
+      ${this.renderSecondaryValueAxis(padding, chartWidth, chartHeight, isHorizontal ? 'horizontal' : 'vertical', isReverse)}
 
       <!-- Category axis labels -->
       ${this.hasNumericX()
@@ -3063,14 +3072,11 @@ export class Chart extends AxisChart {
     padding: { top: number; right: number; bottom: number; left: number },
     chartWidth: number,
     chartHeight: number,
-    range: ValueRange,
     total: number,
     deferredLabels: DeferredLabel[]
   ): SVGTemplateResult {
     const isHorizontal = this.orientation.startsWith('horizontal');
     const isReverse = this.orientation.includes('reverse');
-    const { min, max } = range;
-    const totalRange = max - min;
 
     const bars = this.getFlattenedBars();
     const structure = this.getBarStructure();
@@ -3142,6 +3148,12 @@ export class Chart extends AxisChart {
     return svg`
       ${lines.map((line, lineIndex) => {
         if (line.points.length === 0) return '';
+
+        // The range of the axis this line names - not necessarily the chart's
+        // ordinary one.
+        const range = this.getValueRange(line.axis);
+        const min = range.min;
+        const totalRange = range.max - range.min || 1;
 
         // Calculate point positions based on orientation
         // Use label matching first, then fall back to index-based positioning
@@ -3407,23 +3419,27 @@ export class Chart extends AxisChart {
     padding: { top: number; right: number; bottom: number; left: number },
     chartWidth: number,
     chartHeight: number,
-    range: ValueRange,
     total: number,
     deferredLabels: DeferredLabel[],
     labelPositions: Map<string, number>
   ): SVGTemplateResult {
     if (areas.length === 0) return svg``;
 
-    const zeroY = this.valueCoordinate(0, padding, chartWidth, chartHeight, range, 'vertical');
+    // One pass per value axis. Areas stack only with others in the same units,
+    // and each group is drawn against its own axis's range and zero line.
+    const groups = (['primary', 'secondary'] as const)
+      .map(axis => areas.filter(a => a.axis === axis))
+      .filter(group => group.length > 0);
 
-    // Determine stacking mode
-    const shouldStack = areas.length > 1 && !this.overlapping;
+    return svg`${groups.map(group => {
+      const range = this.getValueRange(group[0].axis);
+      const zeroY = this.valueCoordinate(0, padding, chartWidth, chartHeight, range, 'vertical');
+      const shouldStack = group.length > 1 && !this.overlapping;
 
-    if (shouldStack) {
-      return this.renderStackedAreas(areas, padding, chartWidth, chartHeight, range, total, deferredLabels, labelPositions);
-    } else {
-      return this.renderOverlappingAreas(areas, padding, chartWidth, chartHeight, range, total, deferredLabels, labelPositions, zeroY);
-    }
+      return shouldStack
+        ? this.renderStackedAreas(group, padding, chartWidth, chartHeight, range, total, deferredLabels, labelPositions)
+        : this.renderOverlappingAreas(group, padding, chartWidth, chartHeight, range, total, deferredLabels, labelPositions, zeroY);
+    })}`;
   }
 
   private renderOverlappingAreas(
@@ -3439,7 +3455,7 @@ export class Chart extends AxisChart {
   ): SVGTemplateResult {
 
     return svg`
-      ${areas.map((area, areaIndex) => {
+      ${areas.map(area => {
         if (area.points.length === 0) return '';
 
         // Calculate point positions
@@ -3511,7 +3527,7 @@ export class Chart extends AxisChart {
             fill-opacity="${area.fillOpacity}"
             stroke="none"
             data-shape-kind="area"
-            data-shape-index="${areaIndex}"
+            data-shape-index="${area.index}"
             data-area="true"
           />
           <!-- Top edge stroke -->
@@ -3521,7 +3537,7 @@ export class Chart extends AxisChart {
             stroke="${area.stroke}"
             stroke-width="${area.strokeWidth}"
             data-shape-kind="area"
-            data-shape-index="${areaIndex}"
+            data-shape-index="${area.index}"
             data-area-stroke="true"
           />
           <!-- Points -->
@@ -3538,7 +3554,7 @@ export class Chart extends AxisChart {
                 stroke="white"
                 stroke-width="1"
                 data-shape-kind="area"
-                data-shape-index="${areaIndex}"
+                data-shape-index="${area.index}"
                 data-point-index="${pointIndex}"
               />
             `;
@@ -3613,7 +3629,7 @@ export class Chart extends AxisChart {
             fill-opacity="${area.fillOpacity}"
             stroke="none"
             data-shape-kind="area"
-            data-shape-index="${areaIndex}"
+            data-shape-index="${area.index}"
             data-area="true"
           />
           <!-- Top edge stroke -->
@@ -3623,7 +3639,7 @@ export class Chart extends AxisChart {
             stroke="${area.stroke}"
             stroke-width="${area.strokeWidth}"
             data-shape-kind="area"
-            data-shape-index="${areaIndex}"
+            data-shape-index="${area.index}"
             data-area-stroke="true"
           />
           <!-- Points on top edge -->
@@ -3640,7 +3656,7 @@ export class Chart extends AxisChart {
                 stroke="white"
                 stroke-width="1"
                 data-shape-kind="area"
-                data-shape-index="${areaIndex}"
+                data-shape-index="${area.index}"
                 data-point-index="${pointIndex}"
               />
             `;
@@ -3747,12 +3763,12 @@ export class Chart extends AxisChart {
     series: ScatterData[],
     padding: { top: number; right: number; bottom: number; left: number },
     chartWidth: number,
-    chartHeight: number,
-    range: ValueRange
+    chartHeight: number
   ): SVGTemplateResult {
-
     return svg`
-      ${series.map((s, seriesIndex) => svg`
+      ${series.map((s, seriesIndex) => {
+        const range = this.getValueRange(s.axis);
+        return svg`
         <g part="scatter-series">
           ${s.points.map((point, pointIndex) => {
             const x = this.getNumericX(point.x, padding, chartWidth);
@@ -3790,7 +3806,8 @@ export class Chart extends AxisChart {
               ? svg`<a href="${point.href}" target="${point.target || '_self'}">${marker}</a>`
               : marker;
           })}
-        </g>`)}
+        </g>`;
+      })}
     `;
   }
 
@@ -4721,6 +4738,23 @@ export class Chart extends AxisChart {
       );
     }
 
+    if (this.hasSecondaryAxis()) {
+      // Say that there are two scales, and which series use the other one.
+      // Without it a listener has no way to know the line and the bars are not
+      // in the same units.
+      const range = this.getValueRange('secondary');
+      const format = this.seriesAxisFormat('secondary');
+      const names = [
+        ...lines.filter(l => l.axis === 'secondary').map(l => l.label),
+        ...areas.filter(a => a.axis === 'secondary').map(a => a.label),
+        ...scatter.filter(sr => sr.axis === 'secondary').map(sr => sr.label)
+      ].filter(Boolean);
+      parts.push(
+        `a second value axis from ${this.formatValue(range.min, format)} to ${this.formatValue(range.max, format)}`
+        + (names.length > 0 ? `, used by ${names.join(', ')}` : '')
+      );
+    }
+
     return parts.join('; ');
   }
 
@@ -4751,9 +4785,14 @@ export class Chart extends AxisChart {
       }
     }
 
-    // Generate line insights
-    if (lines.length > 0) {
-      const lineData: InsightLineData[] = lines.map(line => ({
+    // Generate line insights - one pass per value axis. Lines on different
+    // axes are in different units, so they are neither compared with each other
+    // nor read out in each other's number format.
+    for (const axis of ['primary', 'secondary'] as const) {
+      const group = lines.filter(line => line.axis === axis);
+      if (group.length === 0) continue;
+
+      const lineData: InsightLineData[] = group.map(line => ({
         label: line.label,
         // Missing points are excluded: a trend analysis over NaN produces
         // "highest at undefined (NaN)" in the screen-reader description.
@@ -4761,7 +4800,11 @@ export class Chart extends AxisChart {
           .filter(p => !p.missing)
           .map(p => ({ value: p.value, label: p.label }))
       }));
-      const lineInsight = analyzeLines(lineData, formatValue);
+      const axisFormat = this.seriesAxisFormat(axis);
+      const lineInsight = analyzeLines(
+        lineData,
+        axisFormat ? (value: number) => this.formatValue(value, axisFormat) : formatValue
+      );
       if (lineInsight) {
         insights.push(lineInsight);
       }
@@ -4810,7 +4853,10 @@ export class Chart extends AxisChart {
    * be above or below.
    */
   private getReferenceLineValue(): number | undefined {
-    const line = this.getReferences().find(r => r.hasLine);
+    // Only a reference on the bars' own axis. One on the second axis is in
+    // other units, and comparing bars against it would have the description
+    // announce that every bar clears a target of 0.8.
+    const line = this.getReferences().find(r => r.hasLine && r.axis === 'primary');
     return line?.value;
   }
 
@@ -4958,7 +5004,7 @@ export class Chart extends AxisChart {
     const x = this.getNumericX(point.x, padding, chartWidth);
     if (x === null) return null;
 
-    const range = this.getNiceRange(this.getAxisConfig('left'));
+    const range = this.getValueRange(series.axis);
     const y = this.valueCoordinate(point.value, padding, chartWidth, chartHeight, range, 'vertical');
 
     return { x: x - series.size, y: y - series.size, width: series.size * 2, height: series.size * 2 };

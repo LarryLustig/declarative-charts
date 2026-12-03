@@ -20,6 +20,7 @@ import { BaseFilledShape } from './base-filled-shape.js';
  * @attr {number} size - Marker radius in viewBox units (default: 4)
  * @attr {string} legend-href - Makes this series's legend entry a link to the given URL
  * @attr {string} legend-target - Link target for `legend-href` (e.g. "_blank")
+ * @attr {string} axis - Value axis to measure against: omit for the ordinary one, or name the opposite side ("right"; "top" on a horizontal chart) for a second axis
  *
  * @example
  * <dc-chart width="600" height="400">
@@ -48,6 +49,16 @@ export class ChartScatter extends BaseFilledShape {
    */
   @property({ type: Number, attribute: 'fill-opacity' })
   fillOpacity = 1;
+
+  /**
+   * Which value axis this series is measured against.
+   *
+   * Leave it off and the series uses the chart's ordinary value axis. Name the
+   * opposite side - `right` on a vertical chart - and it is scaled against a
+   * second axis drawn there, with its own range. See `<dc-line axis>`.
+   */
+  @property({ type: String })
+  axis?: string;
 
   /**
    * Makes this series's legend entry a link to the given URL.

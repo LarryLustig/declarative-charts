@@ -52,6 +52,12 @@ class TestAxisChart extends AxisChart {
     return null as any;
   }
 
+  // The default asks the DOM for <dc-reference> children, and this suite runs
+  // in node with none. A chart with no children has no second axis.
+  protected override hasSecondaryAxis(): boolean {
+    return false;
+  }
+
   // AxisChart used to carry a byte-identical private copy of niceNumber; it now
   // uses the shared one from chart-utils. These cases are kept because they
   // cover the axis-scaling contract, not just the utility in isolation.

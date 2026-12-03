@@ -312,6 +312,31 @@
     </dc-chart>
   </div>
 
+  <!-- Second Value Axis: a pareto -->
+  <div id="dual-axis" class="chart-container">
+    <h2>Combo Chart - Second Value Axis</h2>
+    <dc-chart width="500" height="350" show-value="false">
+      <dc-title>Defects by Cause</dc-title>
+      <dc-axis position="left"><dc-title>Defects</dc-title></dc-axis>
+      <dc-axis position="right" min-value="0" max-value="1" value-format="percent 0">
+        <dc-title>Cumulative share</dc-title>
+      </dc-axis>
+      <dc-bar value="42" fill="#2563eb" label="Scratches"></dc-bar>
+      <dc-bar value="27" fill="#2563eb" label="Dents"></dc-bar>
+      <dc-bar value="14" fill="#2563eb" label="Misprint"></dc-bar>
+      <dc-bar value="9" fill="#2563eb" label="Warping"></dc-bar>
+      <dc-bar value="5" fill="#2563eb" label="Other"></dc-bar>
+      <dc-line axis="right" stroke="#ea580c" label="Cumulative share">
+        <dc-point value="0.433" label="Scratches"></dc-point>
+        <dc-point value="0.711" label="Dents"></dc-point>
+        <dc-point value="0.856" label="Misprint"></dc-point>
+        <dc-point value="0.948" label="Warping"></dc-point>
+        <dc-point value="1" label="Other"></dc-point>
+      </dc-line>
+      <dc-reference value="0.8" axis="right" label="80%" stroke="#6b7280"></dc-reference>
+    </dc-chart>
+  </div>
+
   <!-- Time Axis Chart -->
   <div id="time-axis" class="chart-container">
     <h2>Line Chart - Time Axis</h2>

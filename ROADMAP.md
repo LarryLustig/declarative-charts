@@ -309,13 +309,26 @@ Not on the 1.0 list. Each would be a reasonable next thing; none blocks release.
 
 | Feature | Why it waits |
 |---|---|
-| Dual value axes | Common in dashboards, but a large change to axis resolution, and easy to add later without breaking anything |
 | Zoom and pan | Needs an interaction model the library has no other use for. Ask first |
 | PNG export | `downloadSvg()` covers the sharing case; PNG means canvas rasterisation and font embedding |
 | Popup/tooltip customisation | `<dc-popup>` takes arbitrary HTML already. The gap is positioning and styling, which `::part` may cover |
 | Label font size per element | `font-size` works on text elements; a per-datum override is a small addition, not a release blocker |
 | More chart types | See above |
 | Subpath entry points | Would cut the CDN bundle by 20-30%. Waiting for usage to say which combinations people actually want — see below |
+
+### Dual value axes — built, when someone asked
+
+Listed here as "a large change to axis resolution, and easy to add later
+without breaking anything". Both halves held. A user asked for a pareto chart;
+the answer was `axis="right"` on a series rather than a `<dc-pareto>` element,
+because bars and lines already shared a category axis and the only missing piece
+was a second range. See API.md → A Second Value Axis.
+
+**Not covered:** bars and bubbles stay on the first axis, by design. A second
+axis has no grid of its own, also by design. And a `vertical-reverse` chart
+still draws lines, areas and scatter bottom-up while its bars and axis labels
+run top-down — true before this work and unchanged by it, but a second axis
+makes it more visible, because its labels follow the series.
 
 ### Subpath entry points
 

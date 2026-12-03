@@ -379,6 +379,18 @@ test.describe('Chart Features', () => {
     await expect(container).toHaveScreenshot('time-axis-uneven.png');
   });
 
+  /**
+   * Two value axes on one chart. The picture is the assertion that the two
+   * share a grid: every right-hand label sits on a line the left axis drew.
+   */
+  test('combo chart with a second value axis', async ({ page }) => {
+    await page.goto(`${FIXTURES_URL}?chart=dual-axis`);
+    await waitForChartRender(page);
+
+    const container = await getChartContainer(page, 'dual-axis');
+    await expect(container).toHaveScreenshot('dual-axis.png');
+  });
+
   test('line chart with time axis', async ({ page }) => {
     await page.goto(`${FIXTURES_URL}?chart=time-axis`);
     await waitForChartRender(page);

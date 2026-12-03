@@ -23,7 +23,13 @@ const NAV_CONFIG = {
         { href: 'areacharts.html', label: 'Area Charts' },
         { href: 'bubblecharts.html', label: 'Bubble Charts' },
         { href: 'scatterplots.html', label: 'Scatter Plots' },
-        { href: 'combo-charts.html', label: 'Combo Charts' },
+        {
+            label: 'Combo Charts',
+            dropdown: [
+                { href: 'combo-charts.html', label: 'Basics' },
+                { href: 'dual-axis.html', label: 'Dual Axes' },
+            ]
+        },
         {
             label: 'Pie Charts',
             dropdown: [

@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dual Axes - Declarative Chart Library</title>
+    <link rel="stylesheet" href="examples.css">
+</head>
+<body>
+    <h1>Dual Axes</h1>
+    <p>Two measures in different units on one chart: a count and a rate, revenue and margin</p>
+
+    <nav></nav>
+
+    <div class="example">
+        <h2>How it works</h2>
+        <p>Every <code>&lt;dc-chart&gt;</code> has one value axis &mdash; on the left of a vertical chart. A series is measured against a <em>second</em> one when it names the opposite side: <code>axis="right"</code>. That axis gets its own range, so a rate between 0 and 1 is not flattened against counts in the hundreds.</p>
+        <p>The second axis is configured the way the first is, with <code>&lt;dc-axis position="right"&gt;</code>: <code>min-value</code>, <code>max-value</code>, <code>value-format</code> and a title all work. Lines, areas, scatter series and references can use it. Bars always stay on the first axis &mdash; two sets of bars on two scales invite a comparison of heights that are not comparable.</p>
+    </div>
+
+    <div class="example">
+        <h2>Pareto Chart</h2>
+        <p>Bars sorted largest first, with a line for the running share of the total. The library does not compute the cumulative values &mdash; your template does, the same way it emits the bars &mdash; so the numbers in the chart are the numbers in your markup.</p>
+
+        <div class="grid">
+            <div>
+                <h3>Pareto with an 80% line</h3>
+                <p>A <code>&lt;dc-reference axis="right"&gt;</code> draws the threshold against the percentage axis.</p>
+                <pre><code>&lt;dc-chart width="500" height="350" show-value="false"&gt;
+  &lt;dc-title&gt;Defects by Cause&lt;/dc-title&gt;
+  &lt;dc-axis position="left"&gt;&lt;dc-title&gt;Defects&lt;/dc-title&gt;&lt;/dc-axis&gt;
+  &lt;dc-axis position="right" min-value="0" max-value="1" value-format="percent 0"&gt;
+    &lt;dc-title&gt;Cumulative share&lt;/dc-title&gt;
+  &lt;/dc-axis&gt;
+  &lt;dc-bar value="42" fill="#2563eb" label="Scratches"&gt;&lt;/dc-bar&gt;
+  &lt;dc-bar value="27" fill="#2563eb" label="Dents"&gt;&lt;/dc-bar&gt;
+  &lt;dc-bar value="14" fill="#2563eb" label="Misprint"&gt;&lt;/dc-bar&gt;
+  &lt;dc-bar value="9" fill="#2563eb" label="Warping"&gt;&lt;/dc-bar&gt;
+  &lt;dc-bar value="5" fill="#2563eb" label="Other"&gt;&lt;/dc-bar&gt;
+  &lt;dc-line axis="right" stroke="#ea580c" label="Cumulative share"&gt;
+    &lt;dc-point value="0.433" label="Scratches"&gt;&lt;/dc-point&gt;
+    &lt;dc-point value="0.711" label="Dents"&gt;&lt;/dc-point&gt;
+    &lt;dc-point value="0.856" label="Misprint"&gt;&lt;/dc-point&gt;
+    &lt;dc-point value="0.948" label="Warping"&gt;&lt;/dc-point&gt;
+    &lt;dc-point value="1" label="Other"&gt;&lt;/dc-point&gt;
+  &lt;/dc-line&gt;
+  &lt;dc-reference value="0.8" axis="right" label="80%" stroke="#6b7280"&gt;&lt;/dc-reference&gt;
+&lt;/dc-chart&gt;</code></pre>
+                <dc-chart width="500" height="350" show-value="false">
+                  <dc-title>Defects by Cause</dc-title>
+                  <dc-axis position="left"><dc-title>Defects</dc-title></dc-axis>
+                  <dc-axis position="right" min-value="0" max-value="1" value-format="percent 0">
+                    <dc-title>Cumulative share</dc-title>
+                  </dc-axis>
+                  <dc-bar value="42" fill="#2563eb" label="Scratches"></dc-bar>
+                  <dc-bar value="27" fill="#2563eb" label="Dents"></dc-bar>
+                  <dc-bar value="14" fill="#2563eb" label="Misprint"></dc-bar>
+                  <dc-bar value="9" fill="#2563eb" label="Warping"></dc-bar>
+                  <dc-bar value="5" fill="#2563eb" label="Other"></dc-bar>
+                  <dc-line axis="right" stroke="#ea580c" label="Cumulative share">
+                    <dc-point value="0.433" label="Scratches"></dc-point>
+                    <dc-point value="0.711" label="Dents"></dc-point>
+                    <dc-point value="0.856" label="Misprint"></dc-point>
+                    <dc-point value="0.948" label="Warping"></dc-point>
+                    <dc-point value="1" label="Other"></dc-point>
+                  </dc-line>
+                  <dc-reference value="0.8" axis="right" label="80%" stroke="#6b7280"></dc-reference>
+                </dc-chart>
+            </div>
+            <div>
+                <h3>With value labels</h3>
+                <p>Points on the right axis are labelled in that axis&rsquo;s <code>value-format</code>, not the chart&rsquo;s.</p>
+                <pre><code>&lt;dc-chart width="500" height="350"&gt;
+  &lt;dc-title&gt;Defects by Cause&lt;/dc-title&gt;
+  &lt;dc-axis position="right" min-value="0" max-value="1" value-format="percent 0"&gt;&lt;/dc-axis&gt;
+  &lt;dc-bar value="42" fill="#2563eb" label="Scratches"&gt;&lt;/dc-bar&gt;
+  &lt;dc-bar value="27" fill="#2563eb" label="Dents"&gt;&lt;/dc-bar&gt;
+  &lt;dc-bar value="14" fill="#2563eb" label="Misprint"&gt;&lt;/dc-bar&gt;
+  &lt;dc-bar value="9" fill="#2563eb" label="Warping"&gt;&lt;/dc-bar&gt;
+  &lt;dc-line axis="right" stroke="#ea580c" label="Cumulative share" label-position="below-right"&gt;
+    &lt;dc-point value="0.457" label="Scratches"&gt;&lt;/dc-point&gt;
+    &lt;dc-point value="0.75" label="Dents"&gt;&lt;/dc-point&gt;
+    &lt;dc-point value="0.902" label="Misprint"&gt;&lt;/dc-point&gt;
+    &lt;dc-point value="1" label="Warping"&gt;&lt;/dc-point&gt;
+  &lt;/dc-line&gt;
+&lt;/dc-chart&gt;</code></pre>
+                <dc-chart width="500" height="350">
+                  <dc-title>Defects by Cause</dc-title>
+                  <dc-axis position="right" min-value="0" max-value="1" value-format="percent 0"></dc-axis>
+                  <dc-bar value="42" fill="#2563eb" label="Scratches"></dc-bar>
+                  <dc-bar value="27" fill="#2563eb" label="Dents"></dc-bar>
+                  <dc-bar value="14" fill="#2563eb" label="Misprint"></dc-bar>
+                  <dc-bar value="9" fill="#2563eb" label="Warping"></dc-bar>
+                  <dc-line axis="right" stroke="#ea580c" label="Cumulative share" label-position="below-right">
+                    <dc-point value="0.457" label="Scratches"></dc-point>
+                    <dc-point value="0.75" label="Dents"></dc-point>
+                    <dc-point value="0.902" label="Misprint"></dc-point>
+                    <dc-point value="1" label="Warping"></dc-point>
+                  </dc-line>
+                </dc-chart>
+            </div>
+        </div>
+    </div>
+
+    <div class="example">
+        <h2>A Measure and a Rate</h2>
+        <p>Leave the range off and the second axis chooses one whose ticks land on the grid lines the first axis already drew, so one grid serves both.</p>
+
+        <div class="grid">
+            <div>
+                <h3>Revenue and margin</h3>
+                <pre><code>&lt;dc-chart width="500" height="350" show-value="false" value-format="currency USD compact"&gt;
+  &lt;dc-title&gt;Revenue and Margin&lt;/dc-title&gt;
+  &lt;dc-axis position="left"&gt;&lt;dc-title&gt;Revenue&lt;/dc-title&gt;&lt;/dc-axis&gt;
+  &lt;dc-axis position="right" value-format="percent 0"&gt;&lt;dc-title&gt;Margin&lt;/dc-title&gt;&lt;/dc-axis&gt;
+  &lt;dc-bar value="182000" fill="#0f766e" label="Q1"&gt;&lt;/dc-bar&gt;
+  &lt;dc-bar value="214000" fill="#0f766e" label="Q2"&gt;&lt;/dc-bar&gt;
+  &lt;dc-bar value="198000" fill="#0f766e" label="Q3"&gt;&lt;/dc-bar&gt;
+  &lt;dc-bar value="251000" fill="#0f766e" label="Q4"&gt;&lt;/dc-bar&gt;
+  &lt;dc-line axis="right" stroke="#b91c1c" label="Margin" curve-fit="monotone"&gt;
+    &lt;dc-point value="0.21" label="Q1"&gt;&lt;/dc-point&gt;
+    &lt;dc-point value="0.26" label="Q2"&gt;&lt;/dc-point&gt;
+    &lt;dc-point value="0.19" label="Q3"&gt;&lt;/dc-point&gt;
+    &lt;dc-point value="0.31" label="Q4"&gt;&lt;/dc-point&gt;
+  &lt;/dc-line&gt;
+&lt;/dc-chart&gt;</code></pre>
+                <dc-chart width="500" height="350" show-value="false" value-format="currency USD compact">
+                  <dc-title>Revenue and Margin</dc-title>
+                  <dc-axis position="left"><dc-title>Revenue</dc-title></dc-axis>
+                  <dc-axis position="right" value-format="percent 0"><dc-title>Margin</dc-title></dc-axis>
+                  <dc-bar value="182000" fill="#0f766e" label="Q1"></dc-bar>
+                  <dc-bar value="214000" fill="#0f766e" label="Q2"></dc-bar>
+                  <dc-bar value="198000" fill="#0f766e" label="Q3"></dc-bar>
+                  <dc-bar value="251000" fill="#0f766e" label="Q4"></dc-bar>
+                  <dc-line axis="right" stroke="#b91c1c" label="Margin" curve-fit="monotone">
+                    <dc-point value="0.21" label="Q1"></dc-point>
+                    <dc-point value="0.26" label="Q2"></dc-point>
+                    <dc-point value="0.19" label="Q3"></dc-point>
+                    <dc-point value="0.31" label="Q4"></dc-point>
+                  </dc-line>
+                </dc-chart>
+            </div>
+            <div>
+                <h3>Volume and error rate</h3>
+                <p>The threshold is a <code>&lt;dc-reference&gt;</code> on the right axis, where the rate it limits is measured.</p>
+                <pre><code>&lt;dc-chart width="500" height="350" show-value="false"&gt;
+  &lt;dc-title&gt;Requests and Error Rate&lt;/dc-title&gt;
+  &lt;dc-axis position="left" value-format="compact"&gt;&lt;dc-title&gt;Requests&lt;/dc-title&gt;&lt;/dc-axis&gt;
+  &lt;dc-axis position="right" value-format="percent 2"&gt;&lt;dc-title&gt;Error rate&lt;/dc-title&gt;&lt;/dc-axis&gt;
+  &lt;dc-bar value="120000" fill="#93c5fd" label="Mon"&gt;&lt;/dc-bar&gt;
+  &lt;dc-bar value="180000" fill="#93c5fd" label="Tue"&gt;&lt;/dc-bar&gt;
+  &lt;dc-bar value="165000" fill="#93c5fd" label="Wed"&gt;&lt;/dc-bar&gt;
+  &lt;dc-bar value="240000" fill="#93c5fd" label="Thu"&gt;&lt;/dc-bar&gt;
+  &lt;dc-bar value="210000" fill="#93c5fd" label="Fri"&gt;&lt;/dc-bar&gt;
+  &lt;dc-line axis="right" stroke="#b91c1c" label="Error rate"&gt;
+    &lt;dc-point value="0.004" label="Mon"&gt;&lt;/dc-point&gt;
+    &lt;dc-point value="0.006" label="Tue"&gt;&lt;/dc-point&gt;
+    &lt;dc-point value="0.005" label="Wed"&gt;&lt;/dc-point&gt;
+    &lt;dc-point value="0.013" label="Thu"&gt;&lt;/dc-point&gt;
+    &lt;dc-point value="0.008" label="Fri"&gt;&lt;/dc-point&gt;
+  &lt;/dc-line&gt;
+  &lt;dc-reference value="0.01" axis="right" label="SLO 1%" stroke="#6b7280"&gt;&lt;/dc-reference&gt;
+&lt;/dc-chart&gt;</code></pre>
+                <dc-chart width="500" height="350" show-value="false">
+                  <dc-title>Requests and Error Rate</dc-title>
+                  <dc-axis position="left" value-format="compact"><dc-title>Requests</dc-title></dc-axis>
+                  <dc-axis position="right" value-format="percent 2"><dc-title>Error rate</dc-title></dc-axis>
+                  <dc-bar value="120000" fill="#93c5fd" label="Mon"></dc-bar>
+                  <dc-bar value="180000" fill="#93c5fd" label="Tue"></dc-bar>
+                  <dc-bar value="165000" fill="#93c5fd" label="Wed"></dc-bar>
+                  <dc-bar value="240000" fill="#93c5fd" label="Thu"></dc-bar>
+                  <dc-bar value="210000" fill="#93c5fd" label="Fri"></dc-bar>
+                  <dc-line axis="right" stroke="#b91c1c" label="Error rate">
+                    <dc-point value="0.004" label="Mon"></dc-point>
+                    <dc-point value="0.006" label="Tue"></dc-point>
+                    <dc-point value="0.005" label="Wed"></dc-point>
+                    <dc-point value="0.013" label="Thu"></dc-point>
+                    <dc-point value="0.008" label="Fri"></dc-point>
+                  </dc-line>
+                  <dc-reference value="0.01" axis="right" label="SLO 1%" stroke="#6b7280"></dc-reference>
+                </dc-chart>
+            </div>
+        </div>
+    </div>
+
+    <div class="example">
+        <h2>Ticks and Orientation</h2>
+        <p>Two ways to depart from the defaults.</p>
+
+        <div class="grid">
+            <div>
+                <h3>Your own ticks</h3>
+                <p>State <code>tick-values</code>, <code>tick-interval</code> or <code>tick-count</code> and the second axis uses them, even where they fall between grid lines.</p>
+                <pre><code>&lt;dc-chart width="500" height="350" show-value="false"&gt;
+  &lt;dc-title&gt;Signups and Conversion&lt;/dc-title&gt;
+  &lt;dc-axis position="right" min-value="0" max-value="0.3"
+           tick-values="0, 0.1, 0.25, 0.3" value-format="percent 0"&gt;&lt;/dc-axis&gt;
+  &lt;dc-bar value="320" fill="#7c3aed" label="Jan"&gt;&lt;/dc-bar&gt;
+  &lt;dc-bar value="410" fill="#7c3aed" label="Feb"&gt;&lt;/dc-bar&gt;
+  &lt;dc-bar value="380" fill="#7c3aed" label="Mar"&gt;&lt;/dc-bar&gt;
+  &lt;dc-line axis="right" stroke="#ea580c" label="Conversion"&gt;
+    &lt;dc-point value="0.12" label="Jan"&gt;&lt;/dc-point&gt;
+    &lt;dc-point value="0.19" label="Feb"&gt;&lt;/dc-point&gt;
+    &lt;dc-point value="0.27" label="Mar"&gt;&lt;/dc-point&gt;
+  &lt;/dc-line&gt;
+&lt;/dc-chart&gt;</code></pre>
+                <dc-chart width="500" height="350" show-value="false">
+                  <dc-title>Signups and Conversion</dc-title>
+                  <dc-axis position="right" min-value="0" max-value="0.3"
+                           tick-values="0, 0.1, 0.25, 0.3" value-format="percent 0"></dc-axis>
+                  <dc-bar value="320" fill="#7c3aed" label="Jan"></dc-bar>
+                  <dc-bar value="410" fill="#7c3aed" label="Feb"></dc-bar>
+                  <dc-bar value="380" fill="#7c3aed" label="Mar"></dc-bar>
+                  <dc-line axis="right" stroke="#ea580c" label="Conversion">
+                    <dc-point value="0.12" label="Jan"></dc-point>
+                    <dc-point value="0.19" label="Feb"></dc-point>
+                    <dc-point value="0.27" label="Mar"></dc-point>
+                  </dc-line>
+                </dc-chart>
+            </div>
+            <div>
+                <h3>Horizontal</h3>
+                <p>On a horizontal chart the value axes are bottom and top, so the second one is <code>axis="top"</code>.</p>
+                <pre><code>&lt;dc-chart width="500" height="350" orientation="horizontal" show-value="false"&gt;
+  &lt;dc-title&gt;Headcount and Attrition&lt;/dc-title&gt;
+  &lt;dc-axis position="top" value-format="percent 0"&gt;&lt;/dc-axis&gt;
+  &lt;dc-bar value="48" fill="#0f766e" label="Sales"&gt;&lt;/dc-bar&gt;
+  &lt;dc-bar value="112" fill="#0f766e" label="Engineering"&gt;&lt;/dc-bar&gt;
+  &lt;dc-bar value="31" fill="#0f766e" label="Support"&gt;&lt;/dc-bar&gt;
+  &lt;dc-line axis="top" stroke="#b91c1c" label="Attrition"&gt;
+    &lt;dc-point value="0.18" label="Sales"&gt;&lt;/dc-point&gt;
+    &lt;dc-point value="0.07" label="Engineering"&gt;&lt;/dc-point&gt;
+    &lt;dc-point value="0.22" label="Support"&gt;&lt;/dc-point&gt;
+  &lt;/dc-line&gt;
+&lt;/dc-chart&gt;</code></pre>
+                <dc-chart width="500" height="350" orientation="horizontal" show-value="false">
+                  <dc-title>Headcount and Attrition</dc-title>
+                  <dc-axis position="top" value-format="percent 0"></dc-axis>
+                  <dc-bar value="48" fill="#0f766e" label="Sales"></dc-bar>
+                  <dc-bar value="112" fill="#0f766e" label="Engineering"></dc-bar>
+                  <dc-bar value="31" fill="#0f766e" label="Support"></dc-bar>
+                  <dc-line axis="top" stroke="#b91c1c" label="Attrition">
+                    <dc-point value="0.18" label="Sales"></dc-point>
+                    <dc-point value="0.07" label="Engineering"></dc-point>
+                    <dc-point value="0.22" label="Support"></dc-point>
+                  </dc-line>
+                </dc-chart>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="../src/index.ts"></script>
+    <script src="examples.js"></script>
+</body>
+</html>

@@ -35,6 +35,7 @@ export type CurveFit = 'linear' | 'smooth' | 'monotone' | 'step';
  * @attr {string} target - Optional target for the link (inherited)
  * @attr {string} legend-href - Makes this area's legend entry a link to the given URL
  * @attr {string} legend-target - Link target for `legend-href` (e.g. "_blank")
+ * @attr {string} axis - Value axis to measure against: omit for the ordinary one, or name the opposite side ("right"; "top" on a horizontal chart) for a second axis
  *
  * @slot - Child elements: dc-point elements
  *
@@ -114,6 +115,21 @@ export class ChartArea extends BaseFilledShape {
 
   @property({ type: String, attribute: 'curve-fit' })
   curveFit?: CurveFit;
+
+  /**
+   * Which value axis this area is measured against.
+   *
+   * Leave it off and the area uses the chart's ordinary value axis. Name the
+   * opposite side - `right` on a vertical chart, `top` on a horizontal one -
+   * and it is scaled against a second axis drawn there, with its own range.
+   * That is what lets a count and a rate share one chart.
+   *
+   * The name is a position because `<dc-axis position="right">` is already how
+   * that axis is configured: the series points at the same thing by the same
+   * word.
+   */
+  @property({ type: String })
+  axis?: string;
 
   /**
    * Whether to display numeric values on points.

@@ -35,6 +35,7 @@ import { optionalNumberConverter } from './converters.js';
  * @attr {string} fill - Band fill colour; defaults to the stroke colour
  * @attr {number} fill-opacity - Band opacity (default: 0.12)
  * @attr {string} label-position - "end" (default) or "start" of the line
+ * @attr {string} axis - Value axis to measure against: omit for the ordinary one, or name the opposite side ("right"; "top" on a horizontal chart) for a second axis
  *
  * @example
  * <dc-chart width="600" height="400">
@@ -91,6 +92,21 @@ export class ChartReference extends BaseChartElement {
 
   @property({ type: Number, attribute: 'fill-opacity' })
   fillOpacity = 0.12;
+
+  /**
+   * Which value axis this reference is measured against.
+   *
+   * Leave it off and the reference uses the chart's ordinary value axis. Name the
+   * opposite side - `right` on a vertical chart, `top` on a horizontal one -
+   * and it is scaled against a second axis drawn there, with its own range.
+   * That is what lets a count and a rate share one chart.
+   *
+   * The name is a position because `<dc-axis position="right">` is already how
+   * that axis is configured: the series points at the same thing by the same
+   * word.
+   */
+  @property({ type: String })
+  axis?: string;
 
   /** True when this element asks for a line. */
   get hasLine(): boolean {

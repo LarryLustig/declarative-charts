@@ -277,6 +277,9 @@ const VALUE: Record<string, string> = {
   columns: '2', 'max-width': '110', missing: 'zero',
 
   // axis
+  // 'right' is the second value axis of a vertical chart, which is what every
+  // context that declares `axis` is.
+  axis: 'right',
   type: 'value', 'min-value': '-50', 'max-value': '500', 'range-padding': '25%',
   'tick-count': '9', 'tick-interval': '17', 'tick-values': '0, 33, 66',
   'label-interval': '2', 'label-lines': '2', 'date-format': 'timestamp',

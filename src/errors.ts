@@ -294,6 +294,17 @@ export const ErrorCode = {
   },
 
   /**
+   * An `axis` attribute names something that is not a value axis of this chart,
+   * or sits on an element that cannot be moved to another axis
+   */
+  AXIS_BINDING_INVALID: {
+    code: 'DC119',
+    level: 'warning',
+    path: 'axis.binding',
+    message: 'axis="{value}" on {element} is not usable here: {reason}. Drawn against the {primary} axis'
+  },
+
+  /**
    * An inline event-handler attribute was not passed through to the SVG shape
    */
   PASSTHROUGH_EVENT_HANDLER_BLOCKED: {

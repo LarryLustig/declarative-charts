@@ -6,10 +6,19 @@ import type { GridConfig } from './chart-grid.js';
 import type { ChartReference } from './chart-reference.js';
 import { resolveDasharray } from './chart-fill.js';
 import { calculateLabelLines, calculateLabelInterval, calculateTicks,
-  niceNumber, rotatedLabelFootprint, rotatedLabelHeight
+  niceNumber, rotatedLabelFootprint, rotatedLabelHeight, alignedAxisRange
 } from './chart-utils.js';
 import { parseDateLabels, calculateTimeTicks, formatDate, dateToPosition } from './date-utils.js';
 import type { ParsedDates } from './date-utils.js';
+
+/**
+ * Which of a chart's value axes something is measured against.
+ *
+ * `primary` is the one every chart has - left on a vertical chart, bottom on a
+ * horizontal one. `secondary` is the opposite side, and exists only when a
+ * series or reference asks for it by naming that side in its `axis` attribute.
+ */
+export type ValueAxisKey = 'primary' | 'secondary';
 
 /**
  * Represents a value range for axis scaling, including information about
@@ -36,6 +45,8 @@ export interface ValueRange {
  * "clamp to the edge of the plot".
  */
 export interface ReferenceData {
+  /** Which value axis the reference is measured against */
+  axis: ValueAxisKey;
   /** Value axis position of the line, or NaN when this is a band only */
   value: number;
   /** Lower bound of the band, or NaN for open-ended below */
@@ -1014,7 +1025,7 @@ export abstract class AxisChart extends BaseChart {
       this.log('info', 'axisLabelPadding.right', `Right axis title "${rightAxisTitle.text}"`, padding.right);
     }
 
-    return padding;
+    return this.withSecondaryAxisPadding(padding);
   }
 
   /**
@@ -1029,6 +1040,293 @@ export abstract class AxisChart extends BaseChart {
    * @param axisConfig Optional axis configuration for tick customization
    * @returns SVG template result for grid lines
    */
+  // ============================================================================
+  // Second Value Axis
+  // ============================================================================
+
+  /** The side a second value axis is drawn on: opposite the first. */
+  protected getSecondaryAxisPosition(): AxisPosition {
+    return this.getChartOrientation() === 'horizontal' ? 'top' : 'right';
+  }
+
+  /**
+   * Turn an `axis` attribute into the axis it names.
+   *
+   * The attribute takes a side, because `<dc-axis position="right">` is already
+   * how that axis is configured and a series should point at it by the same
+   * word. Only the two sides that carry values are meaningful, and which two
+   * depends on orientation.
+   *
+   * Anything else is reported and falls back to the ordinary axis. It is never
+   * dropped silently: a series that asked for another scale and was drawn
+   * against this one still looks like a chart.
+   *
+   * @param name The attribute value, or undefined when absent
+   * @param element How to name the offending element in the diagnostic
+   */
+  protected resolveValueAxis(name: string | null | undefined, element: string): ValueAxisKey {
+    const value = (name ?? '').trim().toLowerCase();
+    if (value === '') return 'primary';
+
+    const primary = this.getValueAxisPosition();
+    const secondary = this.getSecondaryAxisPosition();
+    if (value === primary) return 'primary';
+    if (value === secondary) return 'secondary';
+
+    // Cached so that a derivation called many times per render reports once.
+    return this.cachePerRender(`axisBinding:${element}:${value}`, () => {
+      this.logError(ErrorCode.AXIS_BINDING_INVALID, {
+        value,
+        element,
+        reason: `this chart's value axes are "${primary}" and "${secondary}"`,
+        primary
+      }, value);
+      return 'primary' as ValueAxisKey;
+    });
+  }
+
+  /**
+   * Report an `axis` attribute on an element that has no choice of axis.
+   *
+   * Bars and bubbles stay on the ordinary axis. Two sets of bars measured
+   * against two scales invite the reader to compare heights that are not
+   * comparable, which is the textbook way a dual-axis chart misleads.
+   */
+  protected rejectAxisBinding(el: Element, element: string): void {
+    const value = el.getAttribute('axis');
+    if (value === null) return;
+    this.cachePerRender(`axisBinding:${element}:${value}`, () => {
+      this.logError(ErrorCode.AXIS_BINDING_INVALID, {
+        value,
+        element,
+        reason: 'only lines, areas, scatter series and references can use a second axis',
+        primary: this.getValueAxisPosition()
+      }, value);
+      return true;
+    });
+  }
+
+  /**
+   * Whether anything is measured against the second value axis.
+   *
+   * The axis is drawn when something uses it, not when a `<dc-axis>` for that
+   * side exists: that element may be there only to carry a title.
+   */
+  protected hasSecondaryAxis(): boolean {
+    return this.getReferences().some(r => r.axis === 'secondary');
+  }
+
+  /**
+   * Raw extent of everything measured against one value axis.
+   *
+   * The two axes must not see each other's data. Letting a 0-1 rate into the
+   * extent of an axis of counts changes nothing visible; letting the counts
+   * into the rate's flattens it against the baseline, which is the problem a
+   * second axis exists to solve.
+   */
+  protected getValueExtent(axis: ValueAxisKey): { min: number; max: number } {
+    if (axis === 'primary') return { min: this.getMinValue(), max: this.getMaxValue() };
+    const values = this.getReferenceValues('secondary');
+    return values.length > 0
+      ? { min: Math.min(...values, 0), max: Math.max(...values) }
+      : { min: 0, max: 1 };
+  }
+
+  /**
+   * The range of one value axis, resolved once per render.
+   *
+   * Every mark has to be drawn against the range of the axis it names, and the
+   * axis labels against the same one; asking here is how they agree.
+   */
+  protected getValueRange(axis: ValueAxisKey = 'primary'): ValueRange {
+    return this.cachePerRender(`valueRange:${axis}`, () =>
+      axis === 'primary'
+        ? this.getNiceRange(this.getAxisConfig(this.getValueAxisPosition()))
+        : this.computeSecondaryRange()
+    );
+  }
+
+  /** Tick values of the first value axis - the ones the grid lines are drawn at. */
+  private getPrimaryTicks(): number[] {
+    const range = this.getValueRange('primary');
+    const config = this.getAxisConfig(this.getValueAxisPosition());
+    return calculateTicks(range.min, range.max, config.ticks ?? { count: this.gridSteps });
+  }
+
+  /**
+   * Choose the second axis's range.
+   *
+   * The grid lines belong to the first axis, so this axis does not get to pick
+   * ticks - it picks a range that puts round numbers on the lines already
+   * there. See `alignedAxisRange()`. An author who states ticks for this axis
+   * (`tick-interval`, `tick-values`, `tick-count`) has asked for those instead,
+   * and gets the ordinary range calculation and labels that may fall between
+   * grid lines.
+   */
+  private computeSecondaryRange(): ValueRange {
+    const config = this.getAxisConfig(this.getSecondaryAxisPosition());
+    const extent = this.getValueExtent('secondary');
+    if (config.ticks) return this.getNiceRange(config, extent);
+
+    const primary = this.getValueRange('primary');
+    const ticks = this.getPrimaryTicks();
+    const tolerance = (primary.max - primary.min || 1) * 1e-9;
+    const endToEnd = ticks.length >= 2
+      && Math.abs(ticks[0] - primary.min) <= tolerance
+      && Math.abs(ticks[ticks.length - 1] - primary.max) <= tolerance;
+
+    const padding = config.rangePadding ?? 0;
+    const span = extent.max - extent.min;
+    const padded = padding > 0
+      ? { min: extent.min < 0 ? extent.min - span * padding : extent.min, max: extent.max + span * padding }
+      : extent;
+
+    const { min, max } = alignedAxisRange(
+      padded,
+      endToEnd ? ticks.length - 1 : this.gridSteps,
+      typeof config.minValue === 'number' ? config.minValue : undefined,
+      typeof config.maxValue === 'number' ? config.maxValue : undefined
+    );
+
+    const hasNegatives = min < 0;
+    const hasPositives = max > 0;
+    return {
+      min,
+      max,
+      zeroPosition: hasNegatives && hasPositives ? max / (max - min) : hasNegatives ? 0 : 1,
+      hasNegatives,
+      hasPositives
+    };
+  }
+
+  /**
+   * Ticks of the second value axis: each value, and how far along the axis it
+   * sits as a fraction of the plot.
+   */
+  protected getSecondaryTicks(): Array<{ value: number; fraction: number }> {
+    return this.cachePerRender('secondaryTicks', () => {
+      const range = this.getValueRange('secondary');
+      const span = range.max - range.min || 1;
+      const config = this.getAxisConfig(this.getSecondaryAxisPosition());
+
+      if (config.ticks) {
+        return calculateTicks(range.min, range.max, config.ticks)
+          .map(value => ({ value, fraction: (value - range.min) / span }));
+      }
+
+      const primary = this.getValueRange('primary');
+      const primarySpan = primary.max - primary.min || 1;
+      return this.getPrimaryTicks().map(tick => {
+        const fraction = (tick - primary.min) / primarySpan;
+        // toPrecision trims the 0.6000000000000001 that interpolation leaves.
+        return { value: Number((range.min + fraction * span).toPrecision(12)), fraction };
+      });
+    });
+  }
+
+  /** Format string for the second axis's tick labels. */
+  private getSecondaryAxisFormat(): string | undefined {
+    return this.getAxisConfig(this.getSecondaryAxisPosition()).valueFormat ?? this.valueFormat;
+  }
+
+  /**
+   * Add the room the second axis's tick labels need.
+   *
+   * Applied to whatever an `getAxisLabelPadding()` override computed, so each
+   * override only has to remember to pass its result through here.
+   */
+  protected withSecondaryAxisPadding<
+    P extends { top: number; right: number; bottom: number; left: number }
+  >(padding: P): P {
+    if (!this.hasSecondaryAxis()) return padding;
+
+    if (this.getChartOrientation() === 'horizontal') {
+      return { ...padding, top: padding.top + this.fontSize(11) + 12 };
+    }
+
+    const format = this.getSecondaryAxisFormat();
+    const widest = Math.max(
+      0,
+      ...this.getSecondaryTicks().map(t =>
+        this.measureText(this.formatValue(t.value, format), this.fontSize(11)))
+    );
+    return { ...padding, right: padding.right + widest + 15 };
+  }
+
+  /**
+   * Draw the second value axis: its line and its tick labels.
+   *
+   * Labels are placed by the same arithmetic the series are - bottom-up on a
+   * vertical chart, and following `reverse` on a horizontal one - so a label
+   * can never describe a height the marks beside it were not drawn at.
+   *
+   * No grid lines: those are the first axis's, and the range chosen in
+   * `computeSecondaryRange()` is what makes these labels land on them.
+   */
+  protected renderSecondaryValueAxis(
+    padding: { top: number; right: number; bottom: number; left: number },
+    chartWidth: number,
+    chartHeight: number,
+    orientation: 'vertical' | 'horizontal' = 'vertical',
+    reverse = false
+  ): SVGTemplateResult {
+    if (!this.hasSecondaryAxis()) return svg``;
+
+    const ticks = this.getSecondaryTicks();
+    const format = this.getSecondaryAxisFormat();
+    const fontSize = this.fontSize(11);
+
+    if (orientation === 'vertical') {
+      const x = this.width - padding.right;
+      return svg`
+        <line
+          part="axis-line"
+          data-axis="secondary"
+          x1="${x}" y1="${padding.top}"
+          x2="${x}" y2="${this.height - padding.bottom}"
+          stroke="#333"
+          stroke-width="${this.axisStrokeWidth}"
+        />
+        ${ticks.map(tick => svg`
+          <text
+            part="axis-label"
+            data-axis="secondary"
+            x="${x + 10}"
+            y="${this.height - padding.bottom - tick.fraction * chartHeight + 4}"
+            text-anchor="start"
+            font-size="${fontSize}"
+            fill="#666"
+          >${this.formatValue(tick.value, format)}</text>
+        `)}
+      `;
+    }
+
+    const y = padding.top;
+    return svg`
+      <line
+        part="axis-line"
+        data-axis="secondary"
+        x1="${padding.left}" y1="${y}"
+        x2="${this.width - padding.right}" y2="${y}"
+        stroke="#333"
+        stroke-width="${this.axisStrokeWidth}"
+      />
+      ${ticks.map(tick => svg`
+        <text
+          part="axis-label"
+          data-axis="secondary"
+          x="${reverse
+            ? this.width - padding.right - tick.fraction * chartWidth
+            : padding.left + tick.fraction * chartWidth}"
+          y="${y - 8}"
+          text-anchor="middle"
+          font-size="${fontSize}"
+          fill="#666"
+        >${this.formatValue(tick.value, format)}</text>
+      `)}
+    `;
+  }
+
   // ============================================================================
   // Reference Lines and Bands
   // ============================================================================
@@ -1078,6 +1376,7 @@ export abstract class AxisChart extends BaseChart {
           fillOpacity: el.fillOpacity,
           labelPosition: el.labelPosition || 'end',
           valueFormat: el.valueFormat,
+          axis: this.resolveValueAxis(el.axis, '<dc-reference>'),
           element: el
         };
       });
@@ -1090,10 +1389,10 @@ export abstract class AxisChart extends BaseChart {
    * target. A target the axis crops off is worse than no target: the chart
    * looks complete and quietly omits the thing it was annotated with.
    */
-  protected getReferenceValues(): number[] {
-    return this.getReferences().flatMap(r =>
-      [r.value, r.min, r.max].filter(v => Number.isFinite(v))
-    );
+  protected getReferenceValues(axis: ValueAxisKey = 'primary'): number[] {
+    return this.getReferences()
+      .filter(r => r.axis === axis)
+      .flatMap(r => [r.value, r.min, r.max].filter(v => Number.isFinite(v)));
   }
 
   /**
@@ -1133,17 +1432,22 @@ export abstract class AxisChart extends BaseChart {
     padding: { top: number; right: number; bottom: number; left: number },
     chartWidth: number,
     chartHeight: number,
-    range: ValueRange,
+    primaryRange: ValueRange,
     orientation: 'vertical' | 'horizontal' = 'vertical'
   ): SVGTemplateResult {
     const bands = this.getReferences().filter(r => r.hasBand);
     if (bands.length === 0) return svg``;
 
-    const at = (v: number) =>
-      this.valueCoordinate(v, padding, chartWidth, chartHeight, range, orientation);
+    // Each reference is measured against the axis it named, which is not
+    // necessarily the one this pass was handed.
+    const rangeOf = (r: ReferenceData) =>
+      r.axis === 'secondary' ? this.getValueRange('secondary') : primaryRange;
 
     return svg`
       ${bands.map(band => {
+        const range = rangeOf(band);
+        const at = (v: number) =>
+          this.valueCoordinate(v, padding, chartWidth, chartHeight, range, orientation);
         // An open end is the edge of the plot. Clamping rather than skipping is
         // right for a band: a range that runs off the top is still partly on
         // screen, and showing that part is the honest thing to draw.
@@ -1191,24 +1495,27 @@ export abstract class AxisChart extends BaseChart {
     padding: { top: number; right: number; bottom: number; left: number },
     chartWidth: number,
     chartHeight: number,
-    range: ValueRange,
+    primaryRange: ValueRange,
     orientation: 'vertical' | 'horizontal' = 'vertical'
   ): SVGTemplateResult {
     const withLine = this.getReferences().filter(r => r.hasLine);
     const labelled = this.getReferences().filter(r => r.label && (r.hasLine || r.hasBand));
     if (withLine.length === 0 && labelled.length === 0) return svg``;
 
-    const inRange = (v: number) => v >= range.min && v <= range.max;
-    const at = (v: number) =>
-      this.valueCoordinate(v, padding, chartWidth, chartHeight, range, orientation);
+    // As in renderReferenceBands(): the range is the reference's own axis's.
+    const rangeOf = (r: ReferenceData) =>
+      r.axis === 'secondary' ? this.getValueRange('secondary') : primaryRange;
+    const inRange = (r: ReferenceData, v: number) => v >= rangeOf(r).min && v <= rangeOf(r).max;
+    const at = (r: ReferenceData, v: number) =>
+      this.valueCoordinate(v, padding, chartWidth, chartHeight, rangeOf(r), orientation);
 
     const drawn = withLine.filter(r => {
-      if (inRange(r.value)) return true;
+      if (inRange(r, r.value)) return true;
       this.logError(ErrorCode.REFERENCE_OUT_OF_RANGE, {
         label: r.label ? `"${r.label}"` : '(unlabelled)',
         value: this.formatValue(r.value, r.valueFormat),
-        min: this.formatValue(range.min),
-        max: this.formatValue(range.max)
+        min: this.formatValue(rangeOf(r).min),
+        max: this.formatValue(rangeOf(r).max)
       }, r.value);
       return false;
     });
@@ -1217,7 +1524,7 @@ export abstract class AxisChart extends BaseChart {
 
     return svg`
       ${drawn.map(ref => {
-        const c = at(ref.value);
+        const c = at(ref, ref.value);
         return orientation === 'vertical'
           ? svg`
             <line
@@ -1244,9 +1551,9 @@ export abstract class AxisChart extends BaseChart {
         const anchorValue = ref.hasLine
           ? ref.value
           : Number.isFinite(ref.max) ? ref.max : ref.min;
-        if (!inRange(anchorValue)) return '';
+        if (!inRange(ref, anchorValue)) return '';
 
-        const c = at(anchorValue);
+        const c = at(ref, anchorValue);
         const atStart = ref.labelPosition === 'start';
         // A band with no line has no stroke on screen, so `fill` is the colour
         // the reader associates with it. Taking `stroke` here painted a green

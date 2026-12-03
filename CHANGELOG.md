@@ -9,6 +9,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A second value axis: `axis="right"` on a series.** A `<dc-chart>` could already hold bars and
+  lines on one category axis, but they shared a single value range, so a rate between 0 and 1 drawn
+  beside counts in the hundreds was a flat line on the baseline. A `<dc-line>`, `<dc-area>`,
+  `<dc-scatter>` or `<dc-reference>` that names the opposite side — `right` on a vertical chart,
+  `top` on a horizontal one — is now measured against a second axis drawn there, with its own range.
+  It is configured the way the first is, with `<dc-axis position="right">`
+
+  This is what a **pareto chart** needs, and it is built from existing parts rather than a
+  `<dc-pareto>` element: sorted bars and a line of running shares, which the template computes where
+  it emits the bars. See API.md → A Second Value Axis, and the new `examples/dual-axis.html`
+
+  Four decisions worth recording:
+
+  - *The attribute takes a side, not `"secondary"`.* `<dc-axis position="right">` already existed,
+    so the series points at the axis by the word that configures it.
+  - *The second axis does not pick its own ticks.* The grid lines are the first axis's, so the
+    second chooses a range that puts round numbers on the lines already there — 0.87 on a five-step
+    grid becomes 0 to 1. Stating `tick-count`, `tick-interval` or `tick-values` opts out.
+  - *Bars and bubbles stay on the first axis.* Two sets of bars on two scales invite a comparison of
+    heights that are not comparable. `axis` on one is reported rather than ignored.
+  - *Each axis sees only its own series* — for its range, for area stacking, and for the
+    screen-reader description, which now says there are two axes and who is on the second. Bar
+    insights no longer measure bars against a reference that sits on the other axis
+
+  New diagnostic `DC119` for an `axis` that names something other than one of the chart's two value
+  axes, or sits on an element that cannot move
+
+- **`value-format` on `<dc-line>` and `<dc-area>` reaches their points.** It was declared on both
+  and read by neither: only a point's own `value-format` counted. The order is now point, then
+  series, then — for a series on the second value axis — that axis's format, then the chart's
+
 - **A "Live Data" section on the interactive examples page**, covering the two shapes a
   self-updating chart takes: a line chart that appends a `<dc-point>` every five seconds, and a bar
   chart whose fixed bars have their `value` re-set on the same timer. Neither script calls back

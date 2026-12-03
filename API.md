@@ -18,6 +18,7 @@ Complete documentation for all elements and attributes in the Declarative Chart 
 - [When JavaScript Does Not Run](#when-javascript-does-not-run)
 - [Missing Values](#missing-values)
 - [Negative Values](#negative-values)
+- [A Second Value Axis](#a-second-value-axis)
 - [Number Formatting](#number-formatting)
 - [Components](#components)
 - [Dynamic Updates](#dynamic-updates)
@@ -1377,6 +1378,99 @@ See [`examples/barcharts.html`](examples/barcharts.html) for comprehensive negat
 
 ---
 
+## A Second Value Axis
+
+A `<dc-chart>` has one value axis: the left of a vertical chart, the bottom of a
+horizontal one. That is the wrong tool for two measures in different units — a
+count and a rate, revenue and margin. Plotted together, the rate is a flat line
+along the baseline.
+
+A series is measured against a **second** value axis when it names the opposite
+side:
+
+```html
+<dc-chart width="600" height="400" show-value="false">
+  <dc-axis position="left"><dc-title>Defects</dc-title></dc-axis>
+  <dc-axis position="right" min-value="0" max-value="1" value-format="percent 0">
+    <dc-title>Cumulative share</dc-title>
+  </dc-axis>
+
+  <dc-bar value="42" label="Scratches"></dc-bar>
+  <dc-bar value="27" label="Dents"></dc-bar>
+  <dc-bar value="9"  label="Misprint"></dc-bar>
+
+  <dc-line axis="right" label="Cumulative share">
+    <dc-point value="0.54" label="Scratches"></dc-point>
+    <dc-point value="0.88" label="Dents"></dc-point>
+    <dc-point value="1"    label="Misprint"></dc-point>
+  </dc-line>
+
+  <dc-reference value="0.8" axis="right" label="80%"></dc-reference>
+</dc-chart>
+```
+
+That is a **pareto chart**, and there is no `<dc-pareto>` element because none is
+needed: sorted bars, and a line of running shares. The library does not compute
+the cumulative values. Your template does, where it emits the bars, so the
+numbers in the chart are the numbers in your markup.
+
+### Naming the axis
+
+`axis` takes the **side** the axis is on, the same word `<dc-axis position>`
+uses to configure it:
+
+| Chart orientation | Ordinary value axis | Second value axis |
+|---|---|---|
+| vertical (default) | `left` | `right` |
+| horizontal | `bottom` | `top` |
+
+Naming the ordinary axis is allowed and changes nothing. Anything else —
+`axis="secondary"`, or `axis="right"` on a horizontal chart, where the right
+side carries no values — is reported as `DC119` and the series is drawn against
+the ordinary axis.
+
+`<dc-line>`, `<dc-area>`, `<dc-scatter>` and `<dc-reference>` take `axis`.
+**Bars and bubbles do not**, and `axis` on one is also `DC119`: two sets of bars
+on two scales invite the reader to compare heights that are not comparable.
+
+The second axis is drawn when something uses it. A `<dc-axis position="right">`
+with no series bound to it draws only its title, as it always has.
+
+### Range and ticks
+
+Configure the second axis like the first — `min-value`, `max-value`,
+`range-padding`, `value-format` and a `<dc-title>` on
+`<dc-axis position="right">`. Each axis sees only its own series: the bars do
+not stretch the right axis, and the line does not stretch the left.
+
+Left to itself, the second axis does not choose its own ticks. The grid lines
+belong to the first axis, so the second chooses a **range** that puts round
+numbers on the lines already there. With the left axis drawn in five steps, a
+right-hand maximum of 0.87 becomes 0 – 1, labelled every 0.2. One grid serves
+both axes.
+
+This can call for a step of 2.5, 25 or 0.0025, so give the axis a format with
+enough digits to show it — `percent 2`, not `percent 1`, for a step of 0.25%.
+
+State `tick-count`, `tick-interval` or `tick-values` on the second axis and it
+uses those instead, with the ordinary range calculation. Its labels may then
+fall between grid lines; that is the trade you asked for.
+
+### Labels and accessibility
+
+Points on the second axis are labelled in that axis's `value-format` rather than
+the chart's, unless the line, area or point states its own. Popups and keyboard
+navigation use the same format.
+
+The chart's description says that there are two axes, gives the second one's
+range, and names the series on it. Auto-generated insights analyse each axis's
+lines separately, and never measure the bars against a reference on the other
+axis.
+
+See [`examples/dual-axis.html`](examples/dual-axis.html).
+
+---
+
 ## Number Formatting
 
 Control how numeric values are displayed using the `value-format` and `percent-format` attributes. Supports named presets and a subset of d3-format syntax.
@@ -1487,9 +1581,15 @@ Number formatting respects the browser's locale by default. Override with the `l
 Formats cascade with the most specific taking precedence:
 
 1. **Element-level** (highest): `<dc-bar value-format="...">`
-2. **Legend/Axis-level**: `<dc-legend value-format="...">` or `<dc-axis value-format="...">`
-3. **Chart-level**: `<dc-chart value-format="...">`
-4. **Default**: `number` format with 2 decimal places
+2. **Series-level**: `<dc-line value-format="...">` or `<dc-area value-format="...">`, for the points inside it
+3. **Legend/Axis-level**: `<dc-legend value-format="...">` or `<dc-axis value-format="...">`
+4. **Chart-level**: `<dc-chart value-format="...">`
+5. **Default**: `number` format with 2 decimal places
+
+An axis's format applies to that axis's tick labels. The one case where it
+reaches the data is a line or area on the [second value axis](#a-second-value-axis):
+its points are in that axis's units, so they take that axis's format rather than
+the chart's.
 
 See [`examples/formatting.html`](examples/formatting.html) for comprehensive formatting examples.
 
@@ -1643,6 +1743,8 @@ Defines a single line in a line chart. Contains multiple `<dc-point>` elements.
 - `point-shape` (string) - Default marker for points on this line; same values as [`<dc-point shape>`](#marker-shapes), including `none`
 - `curve-fit` (string) - Curve fitting method: "linear" (default), "smooth", "monotone", "step"
 - `missing` (string) - How to treat points with no value: "gap" (default), "skip", or "zero". See [Missing Values](#missing-values)
+- `axis` (string) - Value axis to measure against. Omit for the ordinary one; `"right"` (`"top"` on a horizontal chart) for a second axis with its own range. See [A Second Value Axis](#a-second-value-axis)
+- `value-format` (string) - Number format for this line's point labels; a point's own `value-format` still wins
 
 **Child Elements:**
 - `<dc-point>` - Individual points (one or more)
@@ -1666,6 +1768,7 @@ Areas are filled regions bounded by data points above and the zero line (or char
 - `label` (string) - Label for the area (for legend)
 - `curve-fit` (string) - Curve fitting method: "linear", "smooth", "monotone", "step" (default: "linear")
 - `missing` (string) - How to treat points with no value: "gap" (default), "skip", or "zero". See [Missing Values](#missing-values)
+- `axis` (string) - Value axis to measure against. Omit for the ordinary one; `"right"` (`"top"` on a horizontal chart) for a second axis with its own range. Areas stack only with other areas on the same axis. See [A Second Value Axis](#a-second-value-axis)
 - `show-value` (boolean|string) - Whether to display values on points (default: true)
 - `show-percent` (boolean|string) - Whether to display percentages on points
 - `pattern` (string) - Pattern type — one of the eight in [Palettes and Pattern Fills](#palettes-and-pattern-fills), or the ID of a `<dc-fill>`
@@ -1803,6 +1906,7 @@ a group needs a name for the legend and a colour of its own.
 - `fill-opacity` (number) - Marker opacity (default: 1). Lower it when the cloud is dense and points overlap
 - `shape` (string) - Marker shape: `circle` (default), `square`, `triangle`, `diamond`, `star`, `cross`, `plus`, `none`, or any single character — see [Marker shapes](#marker-shapes)
 - `size` (number) - Marker radius in viewBox units (default: 4)
+- `axis` (string) - Value axis to measure against. Omit for the ordinary one; `"right"` (`"top"` on a horizontal chart) for a second axis with its own range. See [A Second Value Axis](#a-second-value-axis)
 - Plus `pattern`, `stroke`, `value-format`, `auto-popup`, `href`, `target`, `hidden`
 
 **Child Elements:**
@@ -2254,6 +2358,7 @@ line, which is exactly what "acceptable range, target 100" means.
 - `stroke-dasharray` (string) - A named pattern (`solid`, `dashed`, `dotted`, `dash-dot`, `long-dash`) or a raw SVG dash list such as `"5 3"` (default: `dashed`)
 - `fill` (string) - Band fill; falls back to `stroke`, so one colour attribute usually does
 - `fill-opacity` (number) - Band opacity (default: 0.12)
+- `axis` (string) - Value axis the `value`, `min` and `max` are on. Omit for the ordinary one; `"right"` (`"top"` on a horizontal chart) for a second axis with its own range. See [A Second Value Axis](#a-second-value-axis)
 - Plus the standard HTML `hidden`, which removes the annotation
 
 **Example:**
@@ -2301,7 +2406,7 @@ no single number to be above or below.
 Configures an axis on bar charts and line charts.
 
 **Attributes:**
-- `position` (string) - Axis position: "left", "right", "top", "bottom", "x", or "y" (default: "bottom")
+- `position` (string) - Axis position: "left", "right", "top", "bottom", "x", or "y" (default: "bottom"). The side opposite the value axis — `right` on a vertical chart — configures the [second value axis](#a-second-value-axis), which is drawn once a series names it
 - `type` (string) - Axis behaviour: "value", "label", or "time". Inferred from `position` and the chart's orientation when omitted — on a vertical chart, left/right are value axes and top/bottom are label axes; on a horizontal chart, the reverse
 - `label-interval` (number|string) - Controls which category labels are shown: "auto" (default), or a number (1=all, 2=every other, etc.)
 - `label-lines` (number|string) - Staggers labels across multiple lines: 1 (default), 2, 3, etc., or "auto"
@@ -3220,6 +3325,7 @@ you where to look before you read the message.
 | `DC116` | Bars do not fit the plot even at minimum width; some are drawn where they cannot be seen |
 | `DC117` | Unrecognised `shape` or `point-shape`; no marker drawn — see [`<dc-point>`](#dc-point) |
 | `DC118` | Two elements sharing one legend entry give different `legend-href`; the first is used |
+| `DC119` | An `axis` attribute names something that is not a value axis of this chart, or sits on a bar or bubble; the element is drawn against the ordinary axis |
 | `DC201` | Palette not found — check the name against [Palettes](#palettes-and-pattern-fills) |
 | `DC202` | Pattern is not a valid type or ID reference |
 | `DC203` | `zero-fill` referenced an element that does not exist |

@@ -110,6 +110,85 @@ export function calculateTicksByInterval(min: number, max: number, interval: num
   return ticks;
 }
 
+/** Step sizes a reader can count in: 1, 2, 2.5, 5 and their powers of ten. */
+const NICE_STEPS = [1, 2, 2.5, 5, 10];
+
+/**
+ * The smallest "nice" step that is at least `rough`.
+ *
+ * Unlike {@link niceNumber} this never rounds down: the caller is fitting a
+ * fixed number of steps over a span and a smaller step would not reach the end.
+ */
+export function niceStepAtLeast(rough: number): number {
+  if (!(rough > 0) || !Number.isFinite(rough)) return 1;
+  const magnitude = Math.pow(10, Math.floor(Math.log10(rough)));
+  const fraction = rough / magnitude;
+  // The epsilon forgives 0.2 / 0.1 === 2.0000000000000004 and its relatives.
+  const nice = NICE_STEPS.find(step => step >= fraction - 1e-9) ?? 10;
+  return nice * magnitude;
+}
+
+/**
+ * A range for a second value axis that a given number of equal intervals
+ * divides into round numbers.
+ *
+ * Two value axes share one set of grid lines, and those belong to the first
+ * axis. So the second cannot choose its own ticks the way the first does - it
+ * has to choose a *range* such that the grid lines already there fall on
+ * numbers worth printing. With five intervals, a maximum of 0.87 becomes
+ * [0, 1], labelled 0, 0.2 ... 1; a maximum of 1,340 becomes [0, 2,500].
+ *
+ * A bound the author stated is kept exactly. With both stated there is nothing
+ * left to choose, and the ticks are whatever that range divides into.
+ *
+ * @param extent Raw extent of the data on this axis
+ * @param intervals How many equal intervals the range must divide into
+ * @param explicitMin A lower bound the author stated, if any
+ * @param explicitMax An upper bound the author stated, if any
+ */
+export function alignedAxisRange(
+  extent: { min: number; max: number },
+  intervals: number,
+  explicitMin?: number,
+  explicitMax?: number
+): { min: number; max: number } {
+  const count = Math.max(1, Math.floor(intervals));
+  const dataMin = Number.isFinite(extent.min) ? extent.min : 0;
+  const dataMax = Number.isFinite(extent.max) ? extent.max : 1;
+
+  if (explicitMin !== undefined && explicitMax !== undefined) {
+    return explicitMax > explicitMin
+      ? { min: explicitMin, max: explicitMax }
+      : { min: explicitMin, max: explicitMin + 1 };
+  }
+
+  // Like the first axis, an all-positive axis starts at zero unless told not to.
+  let min = explicitMin ?? Math.min(dataMin, 0);
+  let max = explicitMax ?? Math.max(dataMax, min);
+  if (max <= min) max = min + 1;
+
+  if (explicitMax !== undefined) {
+    // Only the lower bound is free. Walk it down until the steps are round.
+    let step = niceStepAtLeast((max - min) / count);
+    // Bounded: each pass at least doubles the reach, so eight is far more than
+    // any real span needs, and a loop that cannot end is not worth the risk.
+    for (let guard = 0; guard < 8 && max - step * count > min + step * 1e-9; guard++) {
+      step = niceStepAtLeast(step * 1.01);
+    }
+    return { min: Math.min(min, max - step * count), max };
+  }
+
+  let step = niceStepAtLeast((max - min) / count);
+  for (let guard = 0; guard < 8; guard++) {
+    // A free lower bound below zero is snapped to a step, which can push the
+    // top out of reach; widen the step and try again.
+    const low = explicitMin ?? (min < 0 ? Math.floor(min / step + 1e-9) * step : min);
+    if (low + step * count >= max - step * 1e-9) return { min: low, max: low + step * count };
+    step = niceStepAtLeast(step * 1.01);
+  }
+  return { min, max: min + step * count };
+}
+
 /**
  * Calculate tick values based on tick configuration.
  * Priority: tick-values > tick-interval > tick-count > default (5 divisions)
