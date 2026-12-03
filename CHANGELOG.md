@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-03
+
 ### Added
 
 - **A second value axis: `axis="right"` on a series.** A `<dc-chart>` could already hold bars and
@@ -18,7 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   This is what a **pareto chart** needs, and it is built from existing parts rather than a
   `<dc-pareto>` element: sorted bars and a line of running shares, which the template computes where
-  it emits the bars. See API.md → A Second Value Axis, and the new `examples/dual-axis.html`
+  it emits the bars. See API.md → A Second Value Axis, and the new `examples/dual-axis.html`. The README's
+  feature line mentions it
 
   Four decisions worth recording:
 

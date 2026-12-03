@@ -187,8 +187,9 @@ an API: [When JavaScript Does Not Run](API.md#when-javascript-does-not-run).
 </dc-chart>
 ```
 
-Bar, line, area, bubble, scatter, pie, funnel, stage and radar, with axes,
-legends, patterns, annotations and keyboard navigation. The
+Bar, line, area, bubble, scatter, pie, funnel, stage and radar, with axes
+(two value axes where a chart needs them, as a pareto does), legends, patterns,
+annotations and keyboard navigation. The
 [examples](https://larrylustig.github.io/declarative-charts/) have all of it.
 
 ### Where it fits, and where it does not
