@@ -420,6 +420,16 @@ rediscovered:
   `prepublishOnly` creates, and both are fixed — but that suite is the heaviest
   thing the repo runs, so it is the first place a new one will show.
 
+- **An open review, with nothing in it fixed yet:**
+  [docs/review-2026-12.md](docs/review-2026-12.md). Unlike `docs/review.md`,
+  which is closed history, that one is a to-do list — attributes-only
+  reactivity, keyboard navigation that screen readers cannot hear, a full
+  re-render on every hover, naming drift, and the feature gaps a dashboard
+  author hits first. It also records three defects found while building the
+  second value axis: lines drawn upside down in `vertical-reverse`, areas and
+  lines offset horizontally from each other, and two time-axis screenshot
+  baselines that fail intermittently.
+
 ---
 
 ## Non-goals

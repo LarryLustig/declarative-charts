@@ -77,6 +77,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **An open review is recorded in `docs/review-2026-12.md`**, and ROADMAP → Known gaps points at
+  it. `docs/review.md` is closed history; this one is a to-do list of what a December 2026 read of
+  the code found and nothing has yet fixed, plus three defects met while building the second value
+  axis. The combo-charts example page now links to the dual-axis one
+
 - **Value-to-pixel mapping on the value axis is written once.** Lines, areas, bubbles, scatter
   markers, references and the scatter focus ring each carried their own copy of the same
   arithmetic; they now share `AxisChart.valueCoordinate()`, and `getNiceRange()` takes the data
