@@ -132,6 +132,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The screenshot suite no longer depends on the machine's time zone.** The two time-axis
+  baselines passed and failed by turns within one afternoon and blocked this release, with nothing
+  changed: a time axis places its ticks on UTC boundaries, so the date labels move about a pixel per
+  hour of the host's UTC offset, and this machine's zone was being set automatically.
+  `playwright.config.ts` now pins `timezoneId` to the zone the baselines were made in. The tick
+  placement itself is recorded as an open defect in `docs/review-2026-12.md` §5.4
+
 - **"Randomize Colors" on the interactive examples page did nothing.** It set the `color`
   attribute, which was the pre-1.0 spelling and was removed in 0.3.0, so the button wrote an
   attribute nothing reads and the chart correctly ignored it. `addBar()` had the same bug, which is

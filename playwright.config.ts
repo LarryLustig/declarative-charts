@@ -44,6 +44,18 @@ export default defineConfig({
     // Base URL for the dev server
     baseURL: 'http://localhost:5173',
 
+    // Pinned, because a time axis depends on it. A date with no zone is local
+    // midnight, while ticks fall on multiples of the interval since the epoch,
+    // which is UTC - so the gap between a point and its nearest tick is the
+    // host's UTC offset, and the four date labels move about a pixel per hour
+    // of it. The two time-axis baselines were generated in Mountain time. On a
+    // machine in Eastern they failed by 650 and 1,282 pixels, and with Windows
+    // setting the zone automatically they passed and failed by turns within
+    // one afternoon with nothing changed. Measured across four zones: only
+    // this one matches. If the baselines are ever regenerated, any zone will
+    // do, as long as it stays stated here.
+    timezoneId: 'America/Denver',
+
     // Capture screenshot on failure
     screenshot: 'only-on-failure',
 
