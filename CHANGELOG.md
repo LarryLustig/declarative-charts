@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **CONTRIBUTING → Releasing records what the 0.4.0 release ran into.** Run the whole gate before
+  `npm version`; publish from a real terminal when the npm second factor is a passkey; check CDNs
+  with pinned URLs; write release notes from the whole CHANGELOG section; and how a consumer who
+  vendors the library should upgrade
+
 ## [0.4.0] - 2026-12-03
 
 ### Added

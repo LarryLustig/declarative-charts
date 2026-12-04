@@ -108,6 +108,36 @@ and check `git ls-remote --tags origin` afterwards rather than trusting the
 push. The tag is what makes a release reproducible: npm records the commit as
 `gitHead`, and for 0.3.0 both are `4f7d93b`.
 
+**Run the whole gate before `npm version`, not only after.** The gate includes
+a check that the README images are current, and a template change that alters
+nothing visible can still change the exported SVG (0.4.0: three blank lines).
+Caught after `npm version`, it means deleting the tag, resetting, committing the
+images and versioning again. `npm run build:images`, then the four gate
+commands, then `npm version`.
+
+**If the npm account's second factor is a passkey, publish from a real
+terminal.** A passkey cannot be answered from a non-interactive shell (an
+editor's or an agent's), which fails with `EOTP`, and there is no code to pass as
+`--otp`. Run the gate first, then in an ordinary terminal
+`npm publish --ignore-scripts`, which skips re-running a gate that has just
+passed. `npm view declarative-charts gitHead` afterwards should name the tagged
+commit.
+
+**After publishing, check the CDNs with a pinned URL.** jsDelivr and unpkg serve
+`@x.y.z` at once, but an unpinned URL can redirect to the previous version for
+hours while their caches expire. That is not a failed publish.
+
+**Write the GitHub release from the whole CHANGELOG section,** not from memory of
+the work. Open it with "Before you upgrade", listing every entry that changes
+what an existing chart draws or does, including ones made earlier in the cycle.
+0.4.0 nearly shipped notes that omitted a breaking palette rename and a change to
+the default colours, because both predated the feature the release was cut for.
+
+**Consumers who vendor the library** should replace their copy with the
+standalone build from a pinned CDN URL
+(`https://cdn.jsdelivr.net/npm/declarative-charts@x.y.z/dist/declarative-charts.standalone.js`)
+or `npm install`, not pull from git: `dist/` is not committed.
+
 **What cannot be undone.** A published version number is burned permanently,
 even if the version is later removed. `npm unpublish` is available for 72 hours
 and only narrowly after that; past it the remedy is `npm deprecate` plus a new
